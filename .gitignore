@@ -17,3 +17,16 @@ __pycache__/
 *.pyc
 .env
 .env.*
+
+# local build artifacts (warsaw port)
+driver/houji-support/**/*.o
+driver/houji-support/**/*.ko
+driver/houji-support/**/*.mod
+driver/houji-support/**/*.mod.o
+driver/houji-support/**/*.cmd
+driver/houji-support/**/*.d
+driver/houji-support/**/Module.symvers
+driver/houji-support/**/modules.order
+.DS_Store
+warsaw-port/dist/
+driver/houji-support/**/*.mod.c
