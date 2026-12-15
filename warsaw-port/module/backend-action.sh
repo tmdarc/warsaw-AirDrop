@@ -4,7 +4,7 @@ moddir=${0%/*}
 root=/data/adb/warsaw-xos
 bb=/data/adb/ksu/bin/busybox
 test "$(getprop ro.product.device)" = warsaw
-test "$(getprop ro.build.version.incremental)" = OS4.0.8.0.XHPCNXM
+test "$(getprop ro.build.version.incremental)" = OS4.0.11.0.XHPCNXM
 grep -qF 'Linux version 6.6.118-android15-8-g0908354dac1b-ab16143355-4k' /proc/version
 operation=${1:-start}
 case "$operation" in start|stop) ;; *) echo ERROR=INVALID_OPERATION; exit 2 ;; esac

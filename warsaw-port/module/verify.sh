@@ -17,9 +17,9 @@ verify_package() {
  require_prop ro.hardware qcom || return 1
  require_prop ro.product.cpu.abi arm64-v8a || return 1
  require_prop ro.build.version.sdk 37 || return 1
- require_prop ro.build.version.incremental OS4.0.8.0.XHPCNXM || return 1
- require_prop ro.vendor.build.version.incremental OS4.0.5.1.XHPCN || return 1
- require_prop ro.build.fingerprint Redmi/warsaw/warsaw:17/CP2A.260605.016/OS4.0.8.0.XHPCNXM:user/release-keys || return 1
+ require_prop ro.build.version.incremental OS4.0.11.0.XHPCNXM || return 1
+ require_prop ro.vendor.build.version.incremental OS4.0.10.1.XHPCN || return 1
+ require_prop ro.build.fingerprint Redmi/warsaw/warsaw:17/CP2A.260605.016/OS4.0.11.0.XHPCNXM:user/release-keys || return 1
  grep -qF 'Linux version 6.6.118-android15-8-g0908354dac1b-ab16143355-4k ' /proc/version || { fail "Kernel ABI mismatch"; return 1; }
  # warsaw port: /proc/version hash differs by build metadata; prefix check above is authoritative.
  test "$(cat /sys/bus/pci/devices/0000:01:00.0/vendor 2>/dev/null)" = 0x17cb || echo "WARN: unexpected WLAN PCI vendor" >&2
@@ -47,12 +47,12 @@ verify_package() {
  test ! -e /sys/module/wonder && test ! -e /sys/module/houji_wonder_bridge || { fail "Turn AirDrop OFF and restore stock Wi-Fi before installing"; return 1; }
  exclusive=$(getprop sys.xos.exclusive)
  case "$exclusive" in ''|0) ;; *) fail "EXCLUSIVE expected=unset_or_0 actual=$exclusive"; return 1 ;; esac
- check_hash 8c9a514268a722762e078f9808a2a24097f964cbc34cbcada985b090d1ce2b35 /vendor_dlkm/lib/modules/qca_cld3_kiwi_v2.ko || return 1
+ check_hash af0297242e836badb3b2fb1aedb20adb2f7ff187bd9ce43a72a11ae7a29eb9d2 /vendor_dlkm/lib/modules/qca_cld3_kiwi_v2.ko || return 1
  check_hash 3044b0b5452b8b42405705121332ecb7f23ff1c63c519472d2f87f5abd92e359 /vendor/firmware_mnt/image/kiwi/amss20.bin || return 1
  test -e /sys/module/qca_cld3_kiwi_v2/notes/.note.gnu.build-id || { fail "WLAN build-id note missing"; return 1; }
  native_path=$(pm path --user 0 com.miui.mishare.connectivity 2>&1) || { fail "MIShare missing"; return 1; }
  case "$native_path" in package:*/base.apk) native_path=${native_path#package:} ;; *) fail "Unsupported MIShare layout"; return 1 ;; esac
- check_hash 2af77172c368557f85df2286c955a9122de05210e9ccd340de2bf4d75c9209f8 "$native_path" || { fail "Requires MIShare 5.5.0_20261029_1004 (50500)"; return 1; }
+ check_hash 94b8c8914fdb58e8bfa28a5890e827ecae5fd967d9fe1b597d96a6a9b7e9f1bb "$native_path" || { fail "Requires MIShare 5.5.1_20261126_2148 (50501)"; return 1; }
  /data/adb/ksu/bin/ksud sepolicy check 'allow platform_app_36 default_android_service service_manager { find }' || { fail "Unsupported policy API"; return 1; }
  /data/adb/ksu/bin/ksud sepolicy check 'deny platform_app_36 default_android_service service_manager { find }' || { fail "Unsupported policy API"; return 1; }
  verify_archive "$package_dir" "${2:-complete}" || return 1

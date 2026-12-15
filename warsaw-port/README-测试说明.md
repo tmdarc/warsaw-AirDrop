@@ -1,6 +1,6 @@
 # K90U (warsaw) AirDrop 测试包说明
 
-这个包是以 `RyanChanUnknown/annibale-AirDrop` v0.3.6 为基线、针对 REDMI K90 Ultra（warsaw / M332BF / OS4.0.8.0.XHPCNXM）改写的测试版。
+这个包是以 `RyanChanUnknown/annibale-AirDrop` v0.3.6 为基线、针对 REDMI K90 Ultra（warsaw / M332BF / OS4.0.11.0.XHPCNXM）改写的测试版。
 
 ## 包里有什么
 
@@ -9,7 +9,16 @@
 - `owly-xosd`、`wonder-init`、XosBridge
 - LSPosed 兼容 APK（`org.annibale.xoscompat`，包名保持不变）
 
-## 已验证（2026-11-21）
+## 已验证
+
+### OS4.0.11.0（2026-12-15）
+
+- 安装预检 `COMPATIBILITY_PASS`（机型、系统、内核、MIShare、原厂哈希、
+  Vector/Zygisk、payload 完整性）；
+- 设备 `/proc/config.gz` 与构建用 `.config` 一致，驱动 vermagic 匹配；
+- AirDrop 实机传输待验证。
+
+### OS4.0.8.0（2026-11-21）
 
 - Mac → K90U：20 MB 文件完整接收，SHA-256 与 Mac 端一致；
 - K90U → Mac：发送成功；
@@ -17,14 +26,14 @@
 - 退出 AirDrop 页面后原厂 Wi-Fi 自动恢复；
 - `wire_506_passthru_ampdu=1` 固件能力位实测可用。
 
-> K90U 的 OS4.0.8 会在会话结束后把互传的 `AirDropShareTrampolineActivity` 置为 disabled；
+> K90U 的 OS4.0.x 会在会话结束后把互传的 `AirDropShareTrampolineActivity` 置为 disabled；
 > 模块的 supervisor 和“动作”按钮会定期重新 `pm enable`，不需要手动处理。
 
 ## 测试前必须准备
 
 1. **KernelSU / SukiSU** 已安装并正常工作
 2. **Vector 或 LSPosed** 任一已安装并运行，Zygisk 已启用（模块会检查 `vectord` 或 `lspd`）
-3. **小米互传 5.5.0_20261029_1004**（K90U 自带版本，哈希已匹配）
+3. **小米互传 5.5.1_20261126_2148**（K90U 自带版本，哈希已匹配）
 4. **三星 S24 Ultra EZIF 固件**（必须，否则安装会拒绝）：
    - 文件：`s24u-amss20.bin`
    - SHA-256：`37d409044902fb5e4eb47aff5c543adb0dfd6a56e4e38ff723feb823bc8b522f`
@@ -34,7 +43,7 @@
 ## 安装
 
 1. 退出“与 Apple 设备互传”页面，等普通 Wi-Fi 恢复
-2. 在 KernelSU 管理器里刷入 `warsaw-AirDrop-KernelSU-v0.3.6-warsaw1.zip`
+2. 在 KernelSU 管理器里刷入 `warsaw-AirDrop-KernelSU-v0.3.7-warsaw1.zip`
 3. 安装器会校验机型、系统、内核、固件、APK 哈希；任何一项不符会直接中止
 4. 安装成功后重启
 5. 在 Vector / LSPosed 中启用“K90 AirDrop”（作用域只选“小米互传”）

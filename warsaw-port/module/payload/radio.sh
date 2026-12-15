@@ -22,7 +22,7 @@ IFACE=xos0
 
 test "$(id -u)" = 0
 test "$(getprop ro.product.device)" = warsaw
-test "$(getprop ro.build.version.incremental)" = OS4.0.8.0.XHPCNXM
+test "$(getprop ro.build.version.incremental)" = OS4.0.11.0.XHPCNXM
 if test "$(readlink /proc/self/ns/mnt)" != "$(readlink /proc/1/ns/mnt)"; then
  exec "$BB" nsenter -t 1 -m /system/bin/sh "$R/radio.sh" "$@"
 fi
@@ -408,7 +408,7 @@ enter() {
   awk -v path="$artifact" '$2 == path && length($1) == 64 { found=1 } END { exit !found }' installation.sha256
  done
  grep -qF 'Linux version 6.6.118-android15-8-g0908354dac1b-ab16143355-4k' /proc/version
- check 8c9a514268a722762e078f9808a2a24097f964cbc34cbcada985b090d1ce2b35 "$STOCK"
+ check af0297242e836badb3b2fb1aedb20adb2f7ff187bd9ce43a72a11ae7a29eb9d2 "$STOCK"
 
  unload_idle
  snapshot

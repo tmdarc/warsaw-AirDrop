@@ -48,7 +48,7 @@ uid=$(printf '%s\n' "$packages" | awk '$1 == "package:com.miui.mishare.connectiv
 case "$uid" in ''|*[!0-9]*) echo "UID_LOOKUP_FAILED output=$packages" >&2; exit 1 ;; esac
 echo "STEP_OK uid_lookup uid=$uid"
 step compatibility_apk pm path org.annibale.xoscompat
-# K90U (OS4.0.8) disables the share trampoline after some sessions; keep it enabled.
+# K90U (OS4.0.x) disables the share trampoline after some sessions; keep it enabled.
 pm enable --user 0 com.miui.mishare.connectivity/com.xiaomi.sharop.AirDropShareTrampolineActivity >/dev/null 2>&1 || true
 stage=selinux_enforcing
 test "$(getenforce)" = Enforcing

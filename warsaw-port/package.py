@@ -34,7 +34,7 @@ def main():
         shutil.copyfile(apk, MODULE / 'companion/Annibale-XOS-Compat.apk')
     files = {p.relative_to(MODULE).as_posix(): p.read_bytes() for p in sorted(MODULE.rglob('*'))
              if p.is_file() and p.relative_to(MODULE).as_posix() != FIRMWARE
-             and p.name != 'files.sha256' and 'META-INF' not in p.parts}
+             and p.name not in ('files.sha256', '.DS_Store') and 'META-INF' not in p.parts}
     files['LICENSE'] = (ROOT / 'LICENSE').read_bytes()
     files['NOTICE.md'] = (ROOT / 'NOTICE.md').read_bytes()
     for path in sorted((ROOT / 'LICENSES').glob('*')):
