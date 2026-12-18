@@ -60,7 +60,7 @@ button:disabled{opacity:.5}
     <button id="refresh">刷新状态</button>
   </section>
 
-  <p class="warn">实验功能：进入/退出 AirDrop 时驱动仍会短暂切换并重连 Wi-Fi；会话期间会尝试保持 Wi-Fi 在线。需要连接 2.4 GHz 或非 DFS 5 GHz（5180–5240 / 5745–5825 MHz）；若 Wi-Fi 未连接、处于 DFS/6 GHz，将自动回退为独占模式。5GHz 需要“共存 Hook”在 Vector/LSPosed 中启用（作用域：小米互传）。开关修改在下次进入 AirDrop 会话时生效。</p>
+  <p class="warn">实验功能：开启开关或重启后会一次性切到共存驱动，Wi-Fi 会重连一次；之后打开/退出 AirDrop 期间 Wi-Fi 不再断链。共存驱动就绪后 PT 会话会常驻以支持再次进入不再断链，可能影响 Wi-Fi 扫描/漫游；关闭开关或重启会恢复原厂驱动（Wi-Fi 会重连一次）。需要 Wi-Fi 连接在 2.4 GHz 或非 DFS 5 GHz（5180–5240 / 5745–5825 MHz）；其他情况自动回退独占。5GHz 需要“共存 Hook”在 Vector/LSPosed 中启用（作用域：小米互传）。</p>
 </div>
 <script>
 (function () {
@@ -146,7 +146,14 @@ button:disabled{opacity:.5}
         setMsg((res.stderr || '保存失败').trim());
       } else {
         var r = parse(res.stdout);
-        setMsg(target === 'on' ? '已开启实验性共存模式' + (r.NOTE_SESSION_ACTIVE === '1' ? '（当前会话结束后/下次进入时生效）' : '') : '已关闭共存模式');
+        if (target === 'on') {
+          if (r.NOTE_SESSION_ACTIVE === '1') setMsg('已开启（当前会话结束后生效）');
+          else if (r.NOTE_PREPARED === '1') setMsg('已开启并完成共存预热，Wi-Fi 已重连一次；之后 AirDrop 期间不再断链');
+          else if (r.NOTE_PREPARED === '0') setMsg('已开启，但 Wi-Fi 不在支持频段或预热失败，将回退独占模式');
+          else setMsg('已开启实验性共存模式');
+        } else {
+          setMsg(r.NOTE_SESSION_ACTIVE === '1' ? '已关闭（当前会话结束后恢复独占/原厂驱动）' : '已关闭共存模式，已恢复原厂驱动');
+        }
       }
       busy = false;
       return refresh();

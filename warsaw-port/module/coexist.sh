@@ -35,18 +35,55 @@ status() {
 }
 
 case "${1:-status}" in
- on|off)
+ on)
   umask 077
   mkdir -p "$R"
-  printf '%s\n' "$1" > "$mode_file.tmp"
+  printf '%s\n' on > "$mode_file.tmp"
   mv "$mode_file.tmp" "$mode_file"
-  if test "$1" = on; then setprop sys.xos.coexist 1; else setprop sys.xos.coexist 0; fi
-  echo "COEXIST_MODE=$1"
+  setprop sys.xos.coexist 1
+  echo "COEXIST_MODE=on"
   if test -e "$R/state/saved.env"; then
    echo "NOTE_SESSION_ACTIVE=1"
   else
    echo "NOTE_SESSION_ACTIVE=0"
+   if test -x "$R/radio.sh"; then
+    if sh "$R/radio.sh" idle >/dev/null 2>&1; then
+     if grep -q '^saved_coexist=1$' "$R/state/saved.env" 2>/dev/null &&
+        test -e /sys/module/qca_cld3_kiwi_v2/parameters/pt_sta_coexist &&
+        grep -qx Y /sys/module/qca_cld3_kiwi_v2/parameters/pt_sta_coexist; then
+      echo "NOTE_PREPARED=1"
+     else
+      echo "NOTE_PREPARED=0"
+     fi
+    else
+     echo "NOTE_PREPARED=0"
+    fi
+   else
+    echo "NOTE_PREPARED=0"
+   fi
   fi
+  ;;
+ off)
+  umask 077
+  mkdir -p "$R"
+  printf '%s\n' off > "$mode_file.tmp"
+  mv "$mode_file.tmp" "$mode_file"
+  echo "COEXIST_MODE=off"
+  state=$(cat "$R/state/status" 2>/dev/null || echo UNKNOWN)
+  case "$state" in
+   XOS_READY|ENTERING|RESTORING)
+    echo "NOTE_SESSION_ACTIVE=1"
+    ;;
+   *)
+    setprop sys.xos.coexist 0
+    if test -e "$R/state/saved.env" && test -x "$R/radio.sh"; then
+     sh "$R/radio.sh" restore >/dev/null 2>&1 || true
+     sh "$R/radio.sh" idle >/dev/null 2>&1 || true
+    fi
+    echo "NOTE_SESSION_ACTIVE=0"
+    echo "NOTE_STOCK_RESTORED=1"
+    ;;
+  esac
   ;;
  status) status ;;
  *) echo "usage: $0 on|off|status" >&2; exit 2 ;;

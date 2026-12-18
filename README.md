@@ -3,13 +3,12 @@
 REDMI K90 Ultra（`warsaw` / M332BF）的原生小米互传 AirDrop 后端移植，基于
 [RyanChanUnknown/annibale-AirDrop](https://github.com/RyanChanUnknown/annibale-AirDrop)。
 
-当前版本：**模块 v0.4.5-warsaw1**（KernelSU 模块，公开包不含固件）。
+当前版本：**模块 v0.4.6-warsaw1**（KernelSU 模块，公开包不含固件）。
 
-> v0.4.5 新增实验性 AirDrop+Wi-Fi 共存开关（模块 WebUI 或
-> `sh /data/adb/modules/warsaw_airdrop/coexist.sh on|off|status`，默认关闭），
-> 配套 LSPosed/Vector Hook `org.annibale.xoscoexist` 避免小米互传在 5GHz STA 时主动断 Wi-Fi；
-> 退出恢复缓冲由 10 秒改为 5 秒。设备上已验证 5GHz 共存会话保持 Wi-Fi 在线与退出恢复；
-> Mac 端共存传输未重跑，2.4GHz STA 共存未实测。未验证组合仍然可以安装，但 AirDrop 后端会保持不激活。
+> v0.4.6 调整实验性 AirDrop+Wi-Fi 共存策略：开启开关时预热共存驱动（仅重连一次 Wi-Fi），
+> AirDrop 打开/退出期间不再断链并保留 PT 会话供下次复用；关闭开关或重启恢复原厂驱动。
+> 配套 Hook `org.annibale.xoscoexist` 避免小米互传在 5GHz 主动断 Wi-Fi；退出缓冲 5 秒。
+> 设备上已验证连续 ping 0% 丢包与恢复；Mac 端共存传输、2.4GHz STA 共存未实测。
 
 ## 下载
 
@@ -77,7 +76,7 @@ MIShare `5.5.0_20261029_1004`），通过 555 个共同导入符号 CRC 审计�
    `/data/adb/warsaw-xos/state/saved.env`）；
 2. 把 `s24u-amss20.bin` 放到 `/sdcard/Download/`；
 3. 在 KernelSU / SukiSU 管理器刷入 Release 中的
-   `warsaw-AirDrop-KernelSU-v0.4.5-warsaw1.zip`；
+   `warsaw-AirDrop-KernelSU-v0.4.6-warsaw1.zip`；
 4. 重启；
 5. 在 Vector / LSPosed 中启用 `org.annibale.xoscompat`，作用域只选“小米互传”；
 6. 控制中心添加“接收 Apple 文件”磁贴（模块会自动尝试添加）。
