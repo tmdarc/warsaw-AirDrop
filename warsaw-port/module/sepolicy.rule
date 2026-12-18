@@ -1,0 +1,2 @@
+# Allow MiShare (platform_app_36) to find the XOS AirDrop bridge service.
+allow platform_app_36 default_android_service service_manager { find }

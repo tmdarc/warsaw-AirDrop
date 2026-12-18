@@ -3,12 +3,13 @@
 REDMI K90 Ultra（`warsaw` / M332BF）的原生小米互传 AirDrop 后端移植，基于
 [RyanChanUnknown/annibale-AirDrop](https://github.com/RyanChanUnknown/annibale-AirDrop)。
 
-当前版本：**模块 v0.4.3-warsaw1**（KernelSU 模块，公开包不含固件）。
+当前版本：**模块 v0.4.4-warsaw1**（KernelSU 模块，公开包不含固件）。
 
-> v0.4.3 修复重复 `enter` 在 EZIF 已挂载时误判固件并拆掉会话的问题，并精简
-> 驱动/工具调试符号（zip 6.9 MB → 5.7 MB）与重复哈希。设备上已验证
-> `enter`/重复 `enter`/`leave`、Wi-Fi 恢复和 xos 服务注册；AirDrop 传输待验证。
-> 未验证组合仍然可以安装，但 AirDrop 后端会保持不激活。
+> v0.4.4 修复重启后 AirDrop 页面打不开/被关闭：开机 `sepolicy.rule` 提前加载
+> XOS 服务 `service_manager find` 规则，supervisor 不再在 AirDrop 页前台时执行
+> `pm enable`，磁贴/`action.sh` 直接进入 AirDrop 页。设备上已验证干净重启自启、
+> `IDLE_READY`、打开页面 `XOS_READY` 并稳定保持、退出后 Wi-Fi 自动恢复；
+> Mac 端实际传输本轮未重跑。未验证组合仍然可以安装，但 AirDrop 后端会保持不激活。
 
 ## 下载
 
@@ -76,7 +77,7 @@ MIShare `5.5.0_20261029_1004`），通过 555 个共同导入符号 CRC 审计�
    `/data/adb/warsaw-xos/state/saved.env`）；
 2. 把 `s24u-amss20.bin` 放到 `/sdcard/Download/`；
 3. 在 KernelSU / SukiSU 管理器刷入 Release 中的
-   `warsaw-AirDrop-KernelSU-v0.4.3-warsaw1.zip`；
+   `warsaw-AirDrop-KernelSU-v0.4.4-warsaw1.zip`；
 4. 重启；
 5. 在 Vector / LSPosed 中启用 `org.annibale.xoscompat`，作用域只选“小米互传”；
 6. 控制中心添加“接收 Apple 文件”磁贴（模块会自动尝试添加）。

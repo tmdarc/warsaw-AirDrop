@@ -6,6 +6,7 @@ state=$root/state
 radio=$root/radio.sh
 ksud=/data/adb/ksu/bin/ksud
 rule='platform_app_36 default_android_service service_manager { find }'
+trampoline=com.miui.mishare.connectivity/com.xiaomi.sharop.AirDropShareTrampolineActivity
 bridge=
 applied=0
 stage=initializing
@@ -40,6 +41,17 @@ cleanup() {
 trap cleanup EXIT
 trap 'stage=signal; exit 0' TERM INT HUP
 step() { stage=$1; shift; echo "STEP_BEGIN $stage"; "$@"; echo "STEP_OK $stage"; }
+# Re-enabling the trampoline broadcasts PACKAGE_CHANGED, which makes AMS kill
+# the foreground MiShare task. Never touch it while a session or AirDrop page
+# is active.
+enable_trampoline() {
+ test ! -e "$state/saved.env" || return 0
+ _tr_status=$(cat "$state/status" 2>/dev/null || true)
+ case "$_tr_status" in ENTERING|XOS_READY|RESTORING) return 0 ;; esac
+ _tr_top=$(dumpsys activity activities 2>/dev/null | grep -m1 'topResumedActivity' || true)
+ case "$_tr_top" in *com.miui.mishare.connectivity*) return 0 ;; esac
+ pm enable --user 0 "$trampoline" >/dev/null 2>&1 || true
+}
 echo $$ > "$state/supervisor.pid"
 stage=uid_lookup
 echo "STEP_BEGIN $stage"
@@ -49,7 +61,7 @@ case "$uid" in ''|*[!0-9]*) echo "UID_LOOKUP_FAILED output=$packages" >&2; exit 
 echo "STEP_OK uid_lookup uid=$uid"
 step compatibility_apk pm path org.annibale.xoscompat
 # K90U (OS4.0.x) disables the share trampoline after some sessions; keep it enabled.
-pm enable --user 0 com.miui.mishare.connectivity/com.xiaomi.sharop.AirDropShareTrampolineActivity >/dev/null 2>&1 || true
+enable_trampoline
 stage=selinux_enforcing
 test "$(getenforce)" = Enforcing
 echo "STEP_OK $stage"
@@ -85,7 +97,7 @@ while test ! -e "$state/stop-supervisor" && test ! -e "$moddir/disable" && test 
  if ! kill -0 "$bridge" 2>/dev/null; then stage=bridge_exited; exit 1; fi
  tick=$((tick + 1))
  if test $((tick % 30)) = 0; then
-  pm enable --user 0 com.miui.mishare.connectivity/com.xiaomi.sharop.AirDropShareTrampolineActivity >/dev/null 2>&1 || true
+  enable_trampoline
  fi
  sleep 1
 done
