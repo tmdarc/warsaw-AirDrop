@@ -15,31 +15,39 @@
 | 内核未收录，或 stock qca 哈希不同 | 继续（WARN） | 不激活，普通 Wi-Fi 正常 |
 | MIShare/固件未收录 | 继续（WARN） | 视内核匹配情况；固件未收录时不激活 |
 
-已收录组合见 `warsaw-port/module/compat/`。
+已收录组合见 `warsaw-AirDrop/module/compat/`。
 
-## 2. 准备固件
+## 2. 准备固件（v0.4.15 起自动获取）
 
-任选其一：
+不再需要手动分发固件。按以下顺序自动处理：
 
-1. 已由模块内置（含固件包）；
-2. 放到手机的 `/sdcard/Download/s24u-amss20.bin`；
-3. 在电脑上运行 annibale 仓库的：
+1. 手机 `/sdcard/Download/`、上一版模块或 `warsaw-xos/firmware/` 已有校验通过的
+   `s24u-amss20.bin` → 直接复用；
+2. 否则安装时自动调用 `fetch-firmware.sh`，从三星官方 FUS 服务器只下载约 5 MB
+   并校验 SHA-256 后安装；
+3. 安装时无网络也不阻止安装：模块照常刷入并开机，`bootstrap.sh` 会在开机后后台
+   补拉（每小时最多尝试一次），也可以在 KernelSU 管理器的模块 WebUI 点
+   「自动获取固件」，或手动执行：
 
 ```sh
-python firmware/get_amss20.py --push
+adb shell su -c 'sh /data/adb/modules/warsaw_airdrop/fetch-firmware.sh'
+# 强制重新获取：
+adb shell su -c 'sh /data/adb/modules/warsaw_airdrop/fetch-firmware.sh --force'
 ```
 
-固定哈希：
+固件到位前 AirDrop 进入会报 `FIRMWARE_MISSING`，普通 Wi-Fi 不受影响。
+
+仍支持手动放置（固定哈希）：
 
 ```
-37d409044902fb5e4eb47aff5c543adb0dfd6a56e4e38ff723feb823bc8b522f
+37d409044902fb5e4eb47aff5c543adb0dfd6a56e4e38ff723feb823bc8b522f  /sdcard/Download/s24u-amss20.bin
 ```
 
 ## 3. 刷入模块
 
 1. 打开 KernelSU 管理器 → 模块 → 从本地安装；
 2. 选择
-   `warsaw-AirDrop-KernelSU-v0.4.14-warsaw1.zip`（或含固件包）；
+   `warsaw-AirDrop-KernelSU-v0.4.10-warsaw1.zip`（或含固件包）；
 3. 安装器会硬性校验机型/SoC/平台/框架，并检查内核、原厂驱动、固件、MIShare；
 4. 版本类不匹配会输出 `WARN:`，安装继续；只有 `INSTALL_REJECTED:` 才会中止；
 5. 自动安装兼容 APK；
@@ -57,7 +65,7 @@ python firmware/get_amss20.py --push
 3. 作用域只勾选 **小米互传**；
 4. 不需要给这个应用单独 root。
 
-## 5. 有限兼容模式
+## 5. 有限兼容模式与安全模式
 
 未收录的内核 / stock qca / 固件会进入有限模式：
 
@@ -66,11 +74,25 @@ python firmware/get_amss20.py --push
 - 进入 AirDrop 时 `radio.sh enter` 返回 `KERNEL_SET_UNSUPPORTED`；
 - 普通 Wi-Fi 不受影响。
 
+### 开机看门狗（v0.4.15）
+
+为保证任何情况下手机都能开机，模块自带启动看门狗：
+
+- 每次开机由 `post-fs-data.sh` 计数，后端启动后 20 秒稳定则清零
+  （`state/boot-ok`）；干净关机/重启不计入异常；
+- 若开机中途异常重启 1 次：下一次开机进入**安全模式**
+  （`state/safe-boot` = 当前 boot_id）。本次只保留原厂 Wi-Fi，`radio.sh`
+  拒绝加载自定义驱动并返回 `SAFE_BOOT_ACTIVE`，重启一次即可重新尝试；
+- 连续 2 次异常仍无法稳定：模块自动写入 `disable` 自我禁用，手机以原厂状态正常开机。
+  在 KernelSU 管理器中手动重新启用后计数器自动清零。
+
 查看原因：
 
 ```sh
 adb shell su -c 'cat /data/adb/warsaw-xos/state/compat-warn'
 adb shell su -c 'cat /data/adb/warsaw-xos/state/boot-guard.log'
+adb shell su -c 'cat /data/adb/warsaw-xos/state/boot-watchdog.log'
+adb shell su -c 'cat /data/adb/warsaw-xos/state/boot-watchdog-reason'
 ```
 
 要恢复完整功能，需要为当前内核新增一个驱动集（见 `AGENTS.md`「版本与兼容」），
@@ -134,6 +156,9 @@ adb shell su -c 'cat /data/adb/warsaw-xos/state/status'
 | `INSTALL_REJECTED:` | 核对机型/SoC/平台/SDK/root 框架；这是硬性条件 |
 | `WARN:` 后安装成功 | 有限模式；查看 `state/compat-warn`，需要该内核的驱动集 |
 | 进入 AirDrop 报 `KERNEL_SET_UNSUPPORTED` | 当前内核没有匹配的驱动集，普通 Wi-Fi 正常 |
+| 进入 AirDrop 报 `FIRMWARE_MISSING` | 固件尚未获取：在 WebUI 点「自动获取固件」，或运行 `fetch-firmware.sh` |
+| 进入 AirDrop 报 `SAFE_BOOT_ACTIVE` | 上次开机未稳定，本次处于安全模式；重启手机即可 |
+| 模块被自动禁用 | 看门狗触发：查看 `state/boot-watchdog.log`，确认无误后在 KernelSU 重新启用 |
 | 重启后没有 Wi-Fi | 进 KernelSU 禁用 `warsaw_airdrop` 后重启 |
 | AirDrop 入口消失 / 共存重启后打不开 | 升级 v0.4.8；确认 `state/status` 不是 `RESTORING`，必要时 `sh /data/adb/modules/warsaw_airdrop/backend-action.sh start` |
 | 卡在 AirDrop 页面 | 返回键退出，或 `am force-stop com.miui.mishare.connectivity` |

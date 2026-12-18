@@ -29,6 +29,7 @@ driver/houji-support/**/Module.symvers
 driver/houji-support/**/modules.order
 .DS_Store
 warsaw-port/dist/
+warsaw-port/fwfetch/target/
 driver/houji-support/**/*.mod.c
 
 # local agent handoff note

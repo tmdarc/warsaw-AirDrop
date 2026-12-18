@@ -127,12 +127,15 @@ verify_package() {
  return 0
 }
 
-# The public archive omits exactly one external input. Its expected digest is
-# still present in files.sha256; boot/runtime always verify the complete list.
+# The public archive omits exactly one external input (the S24 Ultra EZIF
+# firmware), which is fetched from Samsung on demand. Its expected digest
+# stays in files.sha256; everything else is always verified. A missing
+# firmware is not a hard failure: the module boots normally and fetches it.
 verify_archive() {
- if test "${2:-complete}" = external-pending; then
-  (cd "$1" && sed '\|  payload/firmware/ezif.bin$|d' files.sha256 | sha256sum -c -) || { fail "Archive checksum mismatch"; return 1; }
+ (cd "$1" && sed '\|  payload/firmware/ezif.bin$|d' files.sha256 | sha256sum -c -) || { fail "Archive checksum mismatch"; return 1; }
+ if test -f "$1/payload/firmware/ezif.bin"; then
+  (cd "$1" && grep '  payload/firmware/ezif.bin$' files.sha256 | sha256sum -c -) || { fail "Firmware checksum mismatch"; return 1; }
  else
-  (cd "$1" && sha256sum -c files.sha256) || { fail "Archive checksum mismatch"; return 1; }
+  info "firmware not present yet; it will be fetched automatically when online"
  fi
 }

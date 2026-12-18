@@ -21,6 +21,11 @@ IFACE=xos0
 COMPAT=$R/compat
 kernel_id=
 kernel_ok=0
+safe_boot=0
+_safe_marker=$(cat "$STATE/safe-boot" 2>/dev/null || true)
+if test -n "$_safe_marker" && test "$_safe_marker" = "$(cat /proc/sys/kernel/random/boot_id 2>/dev/null || true)"; then
+ safe_boot=1
+fi
 
 test "$(id -u)" = 0
 test "$(getprop ro.product.device)" = warsaw
@@ -30,7 +35,7 @@ if test -f "$COMPAT/lib.sh"; then
  case "${1:-status}" in
   status) ;;
   *)
-   if test -n "$kernel_id" && compat_kernel_stock_ok "$COMPAT" "$kernel_id" "$STOCK" &&
+   if test "$safe_boot" != 1 && test -n "$kernel_id" && compat_kernel_stock_ok "$COMPAT" "$kernel_id" "$STOCK" &&
       compat_kernel_config_ok "$COMPAT" "$kernel_id"; then
     kernel_ok=1
    fi ;;
@@ -162,7 +167,11 @@ load_idle() {
  sync_coexist_prop
  if test "$kernel_ok" != 1; then
   setstate UNSUPPORTED_KERNEL
-  echo "KERNEL_SET_UNSUPPORTED: kernel=$(uname -r) set=${kernel_id:-none}" >&2
+  if test "$safe_boot" = 1; then
+   echo "SAFE_BOOT_ACTIVE: previous boot did not stabilize; stock Wi-Fi only until reboot" >&2
+  else
+   echo "KERNEL_SET_UNSUPPORTED: kernel=$(uname -r) set=${kernel_id:-none}" >&2
+  fi
   return 0
  fi
  if test -e "$STATE/saved.env"; then
@@ -857,7 +866,11 @@ start_xos() {
 enter() {
  sync_coexist_prop
  if test "$kernel_ok" != 1; then
-  echo "KERNEL_SET_UNSUPPORTED: kernel=$(uname -r) set=${kernel_id:-none}" >&2
+  if test "$safe_boot" = 1; then
+   echo "SAFE_BOOT_ACTIVE: previous boot did not stabilize; reboot to retry" >&2
+  else
+   echo "KERNEL_SET_UNSUPPORTED: kernel=$(uname -r) set=${kernel_id:-none}" >&2
+  fi
   setstate UNSUPPORTED_KERNEL
   return 3
  fi
@@ -904,6 +917,10 @@ enter() {
  if ! firmware_check; then
   echo "FIRMWARE_UNSUPPORTED: stock amss20.bin is not in firmware.conf" >&2
   setstate UNSUPPORTED_FIRMWARE
+  return 4
+ fi
+ if test ! -f "$R/firmware/ezif.bin"; then
+  echo "FIRMWARE_MISSING: S24 Ultra EZIF firmware not fetched yet; run fetch-firmware.sh" >&2
   return 4
  fi
 

@@ -3,9 +3,10 @@
 REDMI K90 Ultra（`warsaw` / M332BF）的原生小米互传 AirDrop 后端移植，基于
 [RyanChanUnknown/annibale-AirDrop](https://github.com/RyanChanUnknown/annibale-AirDrop)。
 
-当前版本：**模块 v0.4.14-warsaw1**（KernelSU 模块，公开包不含固件），兼容 APK
+当前版本：**模块 v0.4.15-warsaw1**（KernelSU 模块，公开包不含固件，安装时/开机后自动从三星官方 FUS 获取），兼容 APK
 `org.annibale.xoscompat` **0.4.8**（应用名 `K90 Ultra`）。
 
+> **v0.4.15**：固件自动获取（`payload/fwfetch` 原生工具 + `fetch-firmware.sh`，安装/开机后台/WebUI 一键从三星官方 FUS 下载约 5 MB 并校验，无需手动分发）+ **开机看门狗**（异常重启自动进入安全模式仅保留原厂 Wi-Fi，连续异常自动禁用模块，保证能开机）；
 > **v0.4.14**：合并共存 Hook 到 `K90 Ultra`（不再安装第二个 APK）；卸载脚本清理全部残留并保留
 > `/sdcard/Download` 固件。
 > **v0.4.13**：重写 `uninstall.sh`，卸载时停止服务、恢复原厂驱动并删除运行时/临时文件/配套 APK。
@@ -22,12 +23,11 @@ REDMI K90 Ultra（`warsaw` / M332BF）的原生小米互传 AirDrop 后端移植
 [Releases](https://github.com/tmdarc/warsaw-AirDrop/releases) 提供可直接交给
 KernelSU / SukiSU 刷入的 ZIP，已集成兼容 APK。
 
-公开包**不含**三星 S24 Ultra EZIF 固件。刷入前需把 `s24u-amss20.bin` 放到手机
-`/sdcard/Download/`（或用 `python3 firmware/get_amss20.py --push` 从三星官方 FUS 获取）：
-
-```text
-SHA-256 37d409044902fb5e4eb47aff5c543adb0dfd6a56e4e38ff723feb823bc8b522f
-```
+公开包**不含**三星 S24 Ultra EZIF 固件。v0.4.15 起无需手动准备：安装时会自动从三星官方 FUS
+服务器只下载约 5 MB 并校验 SHA-256 后安装；安装时无网络也没关系，开机后后台补拉，或在模块
+WebUI 点「自动获取固件」，也可以手动执行
+`sh /data/adb/modules/warsaw_airdrop/fetch-firmware.sh`。
+仍支持把校验通过的 `s24u-amss20.bin` 直接放到 `/sdcard/Download/`（SHA-256 `37d40904…bc522f`）。
 
 ## 适用条件
 
@@ -61,9 +61,9 @@ MIShare   5.5.1_20261126_2148 / 5.5.0_20261029_1004
 ## 安装
 
 1. 退出 AirDrop 页面；若开启过共存开关请先关闭，确认状态为 `STOCK_RESTORED`；
-2. 把 `s24u-amss20.bin` 放到 `/sdcard/Download/`；
+2. （可选）如已有 `s24u-amss20.bin` 可放到 `/sdcard/Download/`，否则模块会自动从三星官方获取；
 3. KernelSU / SukiSU 管理器刷入 Release 中的
-   `warsaw-AirDrop-KernelSU-v0.4.14-warsaw1.zip`；
+   `warsaw-AirDrop-KernelSU-v0.4.15-warsaw1.zip`；
 4. **重启手机**；
 5. 在 Vector / LSPosed 中启用 **`org.annibale.xoscompat`**（K90 Ultra），作用域只勾选“小米互传”
    （共存 Hook 已合并进该应用，无需第二个模块；旧版独立的 `org.annibale.xoscoexist` 会在升级时自动卸载）；
@@ -109,11 +109,16 @@ Mac 开 Wi-Fi 会大幅拖慢 Mac→手机（macOS `awdl0` 与 Wi-Fi 共用射�
 adb shell 'su -c "cat /data/adb/warsaw-xos/state/status"'
 adb shell 'su -c "cat /data/adb/warsaw-xos/state/compat-warn"'
 adb shell 'su -c "cat /data/adb/warsaw-xos/state/boot-guard.log"'
+adb shell 'su -c "cat /data/adb/warsaw-xos/state/boot-watchdog.log"'
+adb shell 'su -c "cat /data/adb/warsaw-xos/state/firmware-fetch.log"'
 adb shell 'su -c "cat /data/adb/warsaw-xos/state/supervisor.log"'
 adb shell 'su -c "sh /data/adb/warsaw-xos/radio.sh restore"'
 ```
 
-- 开机异常：KernelSU 安全模式（开机按住音量下）禁用模块；或删除模块目录中的 `disable` 后重试；
+- 开机异常：v0.4.15 起看门狗会自动保护——异常重启 1 次后下次启动进入安全模式（仅原厂 Wi-Fi，
+  状态 `SAFE_BOOT_ACTIVE`，重启即恢复重试），连续 2 次异常自动禁用模块（`state/boot-watchdog.log`）；
+  也可用 KernelSU 安全模式（开机按住音量下）禁用模块，或删除模块目录中的 `disable` 后重试；
+- 进入 AirDrop 报 `FIRMWARE_MISSING`：固件尚未获取，在 WebUI 点「自动获取固件」或运行 `fetch-firmware.sh`；
 - 系统 OTA 更新内核后：旧驱动集不会加载，模块可开机、AirDrop 后端保持不激活、普通 Wi-Fi 正常；
   需用新内核的 `/proc/config.gz` 重编三个 `.ko` 并在 `compat/kernels/` 新增驱动集；
 - 安装报 `Turn AirDrop OFF and restore stock Wi-Fi before installing`：先退出 AirDrop、关闭共存，
@@ -132,7 +137,7 @@ adb shell 'su -c "sh /data/adb/warsaw-xos/radio.sh restore"'
   python3 app/build.py
   ```
   没有官方签名私钥时会生成本地测试密钥；新签名不能覆盖官方 APK，需先卸载旧版再安装。
-- **重新获取固件**：`python3 firmware/get_amss20.py --push`（从三星官方 FUS 拉取并校验哈希）。
+- **重新获取固件**：手机上运行 `sh /data/adb/modules/warsaw_airdrop/fetch-firmware.sh [--force]`，或电脑上 `python3 firmware/get_amss20.py --push`（均从三星官方 FUS 拉取并校验哈希）。
 - **重编内核模块（三个 `.ko`）**：源码与 ABI 参考在 `driver/` 下，但需自行准备 ACK 6.6.118
   内核源码（commit 见 `upstream-lock.json`）及完整头文件环境；详见
   [warsaw-port/docs/BUILDING.md](warsaw-port/docs/BUILDING.md)。
@@ -143,6 +148,7 @@ adb shell 'su -c "sh /data/adb/warsaw-xos/radio.sh restore"'
 |---|---|
 | `warsaw-port/module/` | KernelSU 模块、`compat/` 配置、payload 与兼容 APK |
 | `warsaw-port/package.py` | 模块打包脚本（公开包 / 本地含固件包） |
+| `warsaw-port/fwfetch/` | 设备端固件自动获取工具源码（内嵌 recipe，arm64 二进制在 `module/payload/fwfetch`） |
 | `warsaw-port/README-测试说明.md` | 测试包安装、使用、恢复说明 |
 | `warsaw-port/docs/` | 构建、安装、测试、实现与变更记录 |
 | `app/` | `org.annibale.xoscompat`（K90 Ultra）源码与构建脚本；`app/coexist/` 为 v0.4.14 前的旧独立 Hook 源码（已合并，不再打包） |
@@ -156,7 +162,7 @@ adb shell 'su -c "sh /data/adb/warsaw-xos/radio.sh restore"'
 - iPhone ↔ K90U 双向、传输中取消、锁屏接收、长时间多轮发现尚未验证；
 - 新内核需要新增 `compat/kernels/<id>.conf` 驱动集，未收录内核只能有限模式（普通 Wi-Fi 正常）；
 - 不要绕过 `compat/kernels` 的 stock qca/固件哈希校验强行加载旧驱动，ABI 不匹配可能导致整机复位；
-- 公开包不含三星 S24U 固件，请自行合法获取并核对哈希。
+- 公开包不含三星 S24U 固件；v0.4.15 起由模块自动从三星官方服务器获取并校验，无需手动分发或二次分发含固件的包。
 
 ## 上游与许可
 

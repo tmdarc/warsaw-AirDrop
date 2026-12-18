@@ -15,7 +15,7 @@ case "$pid" in
 esac
 . "$moddir/verify.sh"
 if test -e "$root/state/saved.env"; then
- sh "$root/radio.sh" restore 6>&- || echo BOOT_RESTORE_FAILED >&2
+ "$bb" timeout -s TERM -k 3 90 /system/bin/sh "$root/radio.sh" restore 6>&- || echo BOOT_RESTORE_FAILED >&2
  if test -e "$root/state/saved.env"; then
   mv "$root/state/saved.env" "$root/state/previous-boot.env" 2>/dev/null || true
  fi
@@ -47,8 +47,43 @@ else
  rm -f "$root/state/compat-warn" "$root/state/compat-warn-notified"
 fi
 boot_id=$(cat /proc/sys/kernel/random/boot_id)
+if test -f "$root/state/safe-boot" && test "$(cat "$root/state/safe-boot" 2>/dev/null || true)" = "$boot_id"; then
+ echo 'SAFE_BOOT_MODE: 上次开机未稳定完成，本次仅保留原厂 Wi-Fi（不加载自定义驱动）；重启后会重新尝试。' > "$root/state/compat-warn"
+ cmd notification post -t 'K90 AirDrop: 安全模式' k90_airdrop_safeboot \
+  '上次开机未稳定完成，本次仅保留原厂 Wi-Fi，重启后自动重试。' >/dev/null 2>&1 || true
+fi
 manifest=$(sha256sum "$moddir/files.sha256" | awk '{print $1}')
 printf '%s:%s\n' "$boot_id" "$manifest" > "$root/state/boot-approved"
 cmd statusbar add-tile org.annibale.xoscompat/.AirDropTile 2>&1 | cat
-sh "$moddir/backend-action.sh" start 6>&-
+start_rc=0
+sh "$moddir/backend-action.sh" start 6>&- || start_rc=$?
+# Stability confirmation for the boot watchdog (post-fs-data.sh): once the
+# backend has been up for a settle window without a reset, the boot counts as
+# successful and the failure counter is cleared. A crash earlier keeps the
+# counter, so the next boot falls back to safe mode and then self-disables.
+settle=${K90_BOOT_SETTLE_SEC:-20}
+(
+ sleep "$settle"
+ test "$(cat /proc/sys/kernel/random/boot_id 2>/dev/null || true)" = "$boot_id" || exit 0
+ test ! -e "$moddir/disable" && test ! -e "$moddir/remove" || exit 0
+ echo 0 > "$root/state/boot-attempts"
+ echo "$boot_id" > "$root/state/boot-ok"
+ rm -f "$root/state/safe-boot"
+ echo "WATCHDOG_CONFIRMED boot=$boot_id backend_rc=$start_rc $(date 2>/dev/null)" >> "$root/state/boot-watchdog.log"
+) 6>&- </dev/null >/dev/null 2>&1 &
+# Firmware auto-fetch: when the verified EZIF image is not installed yet,
+# obtain it from Samsung FUS in the background (throttled to one attempt/hour).
+if test ! -f "$moddir/payload/firmware/ezif.bin" && test -f "$moddir/fetch-firmware.sh"; then
+ last=$(cat "$root/state/firmware-fetch.attempt" 2>/dev/null || echo 0)
+ case "$last" in ''|*[!0-9]*) last=0 ;; esac
+ now=$(date +%s 2>/dev/null || echo 0)
+ case "$now" in ''|*[!0-9]*) now=0 ;; esac
+ if test "$now" -eq 0 || test $((now - last)) -ge 3600; then
+  echo "$now" > "$root/state/firmware-fetch.attempt" 2>/dev/null || true
+  (
+   sleep 15
+   sh "$moddir/fetch-firmware.sh" -q >/dev/null 2>&1 || true
+  ) 6>&- </dev/null >/dev/null 2>&1 &
+ fi
+fi
 echo NATIVE_SESSION_BRIDGE_READY

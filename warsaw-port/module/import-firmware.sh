@@ -27,7 +27,16 @@ import_firmware() {
   fi
  done
  echo 'FIRMWARE_REJECTED: no matching S24 Ultra EZIF firmware found'
- echo 'Place verified s24u-amss20.bin in /sdcard/Download/ and retry.'
+ # No local copy: try to obtain it from Samsung FUS automatically.
+ if test -f "$1/fetch-firmware.sh"; then
+  echo 'Attempting automatic firmware fetch from Samsung servers...'
+  sh "$1/fetch-firmware.sh" || true
+  if firmware_ok "$destination"; then
+   echo FIRMWARE_AUTO_FETCHED
+   return 0
+  fi
+ fi
+ echo 'Place verified s24u-amss20.bin in /sdcard/Download/ and retry, or run fetch-firmware.sh from the module WebUI.'
  echo "Required SHA-256: $firmware_sha"
  return 1
 }

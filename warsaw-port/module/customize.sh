@@ -3,11 +3,15 @@ SKIPMOUNT=true
 ui_print "- Checking hardware, OS, ABI, WLAN, framework and payload..."
 verify_package "$MODPATH" external-pending || abort "! Compatibility failed; no APK changes were made."
 . "$MODPATH/import-firmware.sh"
-ui_print "- Importing verified external firmware (or reusing previous installation)..."
-import_firmware "$MODPATH" || abort "! Firmware missing or incompatible; no APK changes were made."
+ui_print "- Importing verified external firmware (or fetching it automatically)..."
+if ! import_firmware "$MODPATH"; then
+ ui_print "- Firmware not available yet; install continues. The module will fetch it"
+ ui_print "  automatically after boot, or tap '获取固件' in the module WebUI."
+fi
 verify_archive "$MODPATH" || abort "! Complete payload verification failed; no APK changes were made."
 set_perm_recursive "$MODPATH" 0 0 0700 0600
-for script in action.sh backend-action.sh coexist.sh post-fs-data.sh service.sh bootstrap.sh uninstall.sh; do set_perm "$MODPATH/$script" 0 0 0700; done
+for script in action.sh backend-action.sh coexist.sh fetch-firmware.sh post-fs-data.sh service.sh bootstrap.sh uninstall.sh; do set_perm "$MODPATH/$script" 0 0 0700; done
+test -f "$MODPATH/payload/fwfetch" && set_perm "$MODPATH/payload/fwfetch" 0 0 0700
 apk_stage=$(mktemp /data/local/tmp/annibale-apk.XXXXXX) || abort "! Cannot stage APK."
 cp "$MODPATH/companion/Annibale-XOS-Compat.apk" "$apk_stage" || { rm -f "$apk_stage"; abort "! APK staging failed."; }
 chmod 644 "$apk_stage"

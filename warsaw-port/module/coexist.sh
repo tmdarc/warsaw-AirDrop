@@ -58,6 +58,21 @@ status() {
   fi
  fi
  echo "HOOK_STATUS=$hook_state"
+ firmware=missing
+ if test -f "$moddir/payload/firmware/ezif.bin" && test "$(sha256sum "$moddir/payload/firmware/ezif.bin" 2>/dev/null | awk '{print $1}')" = "37d409044902fb5e4eb47aff5c543adb0dfd6a56e4e38ff723feb823bc8b522f"; then
+  firmware=present
+ fi
+ echo "FIRMWARE_STATUS=$firmware"
+ if test -f "$R/state/firmware-fetch.error"; then
+  echo "FIRMWARE_FETCH_ERROR=$(cat "$R/state/firmware-fetch.error" 2>/dev/null | head -n 1)"
+ else
+  echo "FIRMWARE_FETCH_ERROR="
+ fi
+ if test -f "$R/state/boot-attempts" && test "$(cat "$R/state/boot-attempts" 2>/dev/null || echo 1)" != 0 && test "$(cat "$R/state/boot-attempts" 2>/dev/null || echo 1)" != 1; then
+  echo "SAFE_BOOT_ACTIVE=1"
+ else
+  echo "SAFE_BOOT_ACTIVE=0"
+ fi
  if cmd wifi status 2>/dev/null | grep -q 'Wifi is connected to'; then
   echo "WIFI_STATE=connected"
   cmd wifi status 2>/dev/null | sed -n 's/^Wifi is connected to /WIFI_SSID=/p' | head -n 1

@@ -1,5 +1,45 @@
 # 变更记录
 
+## v0.4.15-warsaw1（2026-12-18）
+
+自动获取三星 S24U 固件 + 开机看门狗（保证至少能开机）。
+
+### 新增
+
+- **固件自动获取（无需手动分发）**：
+  - 新增 `payload/fwfetch`：arm64 原生小工具（`warsaw-AirDrop/fwfetch/`，纯 Rust、
+    无第三方 crate；HTTPS 走系统 `/system/bin/curl`，raw inflate 走系统 zlib；
+    AES-128-ECB / MD5 / LZ4 block / sparse / EROFS / SHA-256 自带实现），
+    内嵌 recipe，仅从三星官方 FUS 下载需要的约 5 MB 并校验
+    `37d40904…bc522f`，与 `get_amss20.py` 产物逐字节一致；
+  - 新增 `fetch-firmware.sh`：优先复用本机已验证固件，否则调用 `fwfetch`
+    下载到 `/sdcard/Download/s24u-amss20.bin` 并安装到 `payload/firmware/ezif.bin`
+    与 `warsaw-xos/firmware/ezif.bin`；支持 `-f/--force` 强制重新获取，带锁与 300s 超时；
+  - `customize.sh` / `import-firmware.sh`：安装时没有固件会先自动获取，仍失败时
+    **安装继续**（不再 abort），开机后由 `bootstrap.sh` 后台补拉（每小时最多一次）；
+  - `verify.sh` `verify_archive` 将固件视为可后补项：缺失不算失败，存在时严格校验哈希；
+    `backend-action.sh` 在固件缺失时跳过固件拷贝与对应校验；
+  - `radio.sh enter` 固件未到位时明确返回 `FIRMWARE_MISSING` 并安全退出；
+  - WebUI 新增“三星固件”状态与“自动获取固件”按钮；`coexist.sh status` 新增
+    `FIRMWARE_STATUS` / `FIRMWARE_FETCH_ERROR` / `SAFE_BOOT_ACTIVE`。
+- **开机看门狗（至少能开机）**：
+  - `post-fs-data.sh` 启动计数：干净关机/重启（`ro.boot.bootreason` 为 `reboot*` /
+    含 `shutdown` / `userrequested`）不计异常；异常启动（看门狗/内核 panic/断电等）累计；
+  - 异常 1 次后下一次启动进入**安全模式**：`state/safe-boot` 写入当前 boot_id，
+    `radio.sh` 的 `kernel`/`idle`/`enter` 拒绝加载任何自定义驱动（返回 `SAFE_BOOT_ACTIVE`），
+    普通 Wi-Fi 完全正常，同时发通知并在 WebUI 显示；
+  - 连续 2 次异常（累计计数 ≥3）自动 `touch disable` 禁用模块并写
+    `state/boot-watchdog.log` / `boot-watchdog-reason`；用户在 KernelSU 重新启用后计数清零；
+  - `bootstrap.sh` 的后台稳定性确认：后端启动后 20 秒内未重启且模块未禁用即清零计数并写
+    `state/boot-ok`；重启前的 `radio.sh restore` 加 90 秒 busybox `timeout` 保护。
+
+### 变更
+
+- `module.prop` 升到 `0.4.15-warsaw1`（versionCode 29）。
+- 实机验证（OS4.0.11.0，K90 Ultra）：`fwfetch` 端到端 8.3 秒下载并校验成功、产物与
+  参考固件逐字节一致；`fetch-firmware.sh --force` 自动获取并安装成功、二次运行命中本地缓存；
+  看门狗状态机（正常/干净重启/异常→安全模式/再次异常→自禁用/重新启用）在设备沙箱中验证通过。
+
 ## v0.4.14-warsaw1（2026-12-18）
 
 合并共存 Hook 到主应用，卸载保留 Download 固件。

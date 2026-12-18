@@ -57,7 +57,19 @@ button:disabled{opacity:.5}
     <div class="row"><span>共存 Hook</span><b id="st-hook">-</b></div>
     <div class="row"><span>Wi-Fi</span><b id="st-wifi">-</b></div>
     <div class="row"><span>当前频段</span><b id="st-freq">-</b></div>
+    <div class="row"><span>三星固件</span><b id="st-fw">-</b></div>
     <button id="refresh">刷新状态</button>
+  </section>
+
+  <section class="card">
+    <div class="row">
+      <div>
+        <div class="title">S24 Ultra 固件（自动获取）</div>
+        <div class="desc">从三星官方服务器下载 amss20.bin（约 5 MB 流量），校验 SHA-256 后自动安装。</div>
+      </div>
+    </div>
+    <div class="msg" id="fw-msg"></div>
+    <button id="fetch-fw">自动获取固件</button>
   </section>
 
   <p class="warn">实验功能：开启开关或重启后会一次性切到共存驱动，Wi-Fi 会重连一次；之后打开/退出 AirDrop 期间 Wi-Fi 不再断链。退出 AirDrop 后保留 PT 会话 30 秒以便快速再次进入；超过 30 秒无会话自动释放 PT/wonder/owly 回到低功耗待机（Wi-Fi 会重连一次，下次打开 AirDrop 需 2–4 秒）。关闭开关或重启会恢复原厂驱动（Wi-Fi 会重连一次）。需要 Wi-Fi 连接在 2.4 GHz 或非 DFS 5 GHz（5180–5240 / 5745–5825 MHz）；其他情况自动回退独占。5GHz 共存 Hook 已合并进 K90 Ultra（org.annibale.xoscompat），只需在 Vector/LSPosed 中启用它（作用域：小米互传）。</p>
@@ -65,9 +77,13 @@ button:disabled{opacity:.5}
 <script>
 (function () {
   var MOD = '/data/adb/modules/warsaw_airdrop/coexist.sh';
+  var FETCH = '/data/adb/modules/warsaw_airdrop/fetch-firmware.sh';
   var toggle = document.getElementById('toggle');
   var msg = document.getElementById('msg');
+  var fwBtn = document.getElementById('fetch-fw');
+  var fwMsg = document.getElementById('fw-msg');
   var busy = false;
+  var fetching = false;
 
   function ksuExec(cmd) {
     return new Promise(function (resolve, reject) {
@@ -120,6 +136,17 @@ button:disabled{opacity:.5}
       } else {
         document.getElementById('st-wifi').textContent = '未连接';
       }
+      var fwPresent = s.FIRMWARE_STATUS === 'present';
+      document.getElementById('st-fw').textContent = fwPresent ? '已就绪' : '未获取';
+      if (!fetching) {
+        fwBtn.disabled = fwPresent;
+        fwBtn.textContent = fwPresent ? '固件已就绪' : '自动获取固件';
+        if (fwPresent) {
+          fwMsg.textContent = '';
+        } else if (s.FIRMWARE_FETCH_ERROR) {
+          fwMsg.textContent = '上次获取失败：' + s.FIRMWARE_FETCH_ERROR;
+        }
+      }
       var freq = (s.WIFI_FREQ || '').trim();
       var mhz = freq.match(/(\d{4})/);
       var note = '';
@@ -167,6 +194,34 @@ button:disabled{opacity:.5}
   document.getElementById('refresh').addEventListener('click', function () {
     setMsg('正在刷新…');
     refresh().then(function () { setMsg(''); });
+  });
+
+  fwBtn.addEventListener('click', function () {
+    if (fetching) return;
+    fetching = true;
+    fwBtn.disabled = true;
+    fwBtn.textContent = '正在获取…';
+    fwMsg.textContent = '正在连接三星官方服务器（约需 10-60 秒），请保持网络连接…';
+    ksuExec('sh ' + FETCH).then(function (res) {
+      fetching = false;
+      var out = (res.stdout || '').trim();
+      if (res.errno === 0 && out.indexOf('FIRMWARE_READY') === 0) {
+        fwMsg.textContent = '固件获取并校验成功，AirDrop 已可使用。';
+        fwBtn.textContent = '固件已就绪';
+        fwBtn.disabled = true;
+      } else {
+        var err = (res.stderr || '').trim();
+        fwMsg.textContent = '获取失败：' + (err || out || ('错误码 ' + res.errno)).split('\n').slice(-1)[0];
+        fwBtn.textContent = '重试获取固件';
+        fwBtn.disabled = false;
+      }
+      return refresh();
+    }).catch(function (e) {
+      fetching = false;
+      fwMsg.textContent = '获取失败：' + (e && e.message ? e.message : String(e));
+      fwBtn.textContent = '重试获取固件';
+      fwBtn.disabled = false;
+    });
   });
 
   refresh();

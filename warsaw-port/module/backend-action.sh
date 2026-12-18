@@ -37,10 +37,20 @@ test ! -e "$moddir/disable" && test ! -e "$moddir/remove"
 expected="$(cat /proc/sys/kernel/random/boot_id):$(sha256sum "$moddir/files.sha256" | awk '{print $1}')"
 test "$(cat "$root/state/boot-approved" 2>/dev/null || true)" = "$expected" || { echo ERROR=BOOT_GUARD_CLOSED; exit 1; }
 test ! -e "$root/state/saved.env" || { echo 'Previous session needs restoration.'; exit 1; }
-(cd "$moddir/payload" && sha256sum -c installation.sha256)
-for f in radio.sh xos-bridge.zip owly-xosd wonder-init qca_cld3_kiwi_v2.ko firmware/ezif.bin radio/houji_wonder_bridge.ko radio/wonder.ko installation.sha256; do
- cp "$moddir/payload/$f" "$root/$f"
+if test -f "$moddir/payload/firmware/ezif.bin"; then
+ (cd "$moddir/payload" && sha256sum -c installation.sha256)
+else
+ # Firmware is fetched on demand; verify everything else now.
+ (cd "$moddir/payload" && sed '\|  firmware/ezif.bin$|d' installation.sha256 | sha256sum -c -)
+fi
+for f in radio.sh xos-bridge.zip owly-xosd wonder-init qca_cld3_kiwi_v2.ko radio/houji_wonder_bridge.ko radio/wonder.ko installation.sha256 fwfetch; do
+ test -f "$moddir/payload/$f" && cp "$moddir/payload/$f" "$root/$f"
 done
+chmod 700 "$root/fwfetch" 2>/dev/null || true
+if test -f "$moddir/payload/firmware/ezif.bin"; then
+ mkdir -p "$root/firmware"
+ cp "$moddir/payload/firmware/ezif.bin" "$root/firmware/ezif.bin"
+fi
 chmod 700 "$root/radio.sh" "$root/owly-xosd" "$root/wonder-init"
 rm -rf "$root/compat"
 cp -R "$moddir/compat" "$root/compat"

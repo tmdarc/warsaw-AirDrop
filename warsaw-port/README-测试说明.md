@@ -3,7 +3,7 @@
 这个包以 `RyanChanUnknown/annibale-AirDrop` v0.3.6 为基线，针对 REDMI K90
 Ultra（warsaw / M332BF）移植。v0.4.0 起安装器和开机 Guard 改为按内核指纹
 匹配驱动：**未收录的 HyperOS / 内核也能安装，但 AirDrop 后端保持不激活，
-普通 Wi-Fi 不受影响。** v0.4.14 合并共存 Hook 到 K90 Ultra（不再需要第二个 APK，旧 org.annibale.xoscoexist 自动卸载）；v0.4.13 卸载脚本清理全部残留并保留 Download 固件；v0.4.12 共存常驻 30 秒无操作自动降回 standby；v0.4.11 修复共存常驻时断 Wi-Fi 后搜不到 5GHz；v0.4.10 修复点击图标提示“无法打开接收页面”并更新简洁平面图标/改名 K90 Ultra；v0.4.9 重做应用图标并重新签名兼容 APK；v0.4.8 修复关闭/开启共存开关后立即打开 AirDrop 时的并发问题；v0.4.7 修复共存模式重启后 AirDrop 打不开；v0.4.6 共存策略为预加载驱动并常驻会话，AirDrop 使用期间 Wi-Fi 不断链；
+普通 Wi-Fi 不受影响。** v0.4.15 固件自动获取（三星官方 FUS，约 5 MB，安装/开机/WebUI 均可）+ 开机看门狗（异常自动安全模式、连续异常自禁用，保证能开机）；v0.4.14 合并共存 Hook 到 K90 Ultra（不再需要第二个 APK，旧 org.annibale.xoscoexist 自动卸载）；v0.4.13 卸载脚本清理全部残留并保留 Download 固件；v0.4.12 共存常驻 30 秒无操作自动降回 standby；v0.4.11 修复共存常驻时断 Wi-Fi 后搜不到 5GHz；v0.4.10 修复点击图标提示“无法打开接收页面”并更新简洁平面图标/改名 K90 Ultra；v0.4.9 重做应用图标并重新签名兼容 APK；v0.4.8 修复关闭/开启共存开关后立即打开 AirDrop 时的并发问题；v0.4.7 修复共存模式重启后 AirDrop 打不开；v0.4.6 共存策略为预加载驱动并常驻会话，AirDrop 使用期间 Wi-Fi 不断链；
 并精简
 驱动/工具调试符号。
 
@@ -13,6 +13,7 @@ Ultra（warsaw / M332BF）移植。v0.4.0 起安装器和开机 Guard 改为按�
 |---|---|
 | OS4.0.8.0.XHPCNXM | 实机验证：双向传输、开机自启、Wi-Fi 恢复 |
 | OS4.0.11.0.XHPCNXM | 安装预检 `COMPATIBILITY_PASS`，AirDrop 实机传输待验证 |
+| v0.4.15 固件自动获取 + 看门狗 | 设备验证：`fwfetch` 8.3s 下载并校验成功、与参考固件逐字节一致；`fetch-firmware.sh --force` 自动获取并安装成功；看门狗状态机（正常/干净重启/异常→安全模式/再次异常→自禁用/重新启用）验证通过 |
 | v0.4.14 Hook 合并与清理 | 设备验证：仅保留 `org.annibale.xoscompat`（K90 Ultra），升级安装自动移除旧 `org.annibale.xoscoexist`；卸载后无 `/data/adb/warsaw-xos`、APK 与临时文件残留，Download 固件保留 |
 | v0.4.12 共存空闲 | 设备验证：退出 AirDrop 30 秒后自动 `standby` 释放 PT/wonder/owly；关闭 Wi-Fi 场景 restore 后保持 Wi-Fi 关闭 |
 | v0.4.11 5GHz 扫描修复 | 设备验证：共存常驻时关闭/重开 Wi-Fi 后 5GHz 扫描恢复正常，STA 重连 5 秒后自动重新预热共存 |
@@ -84,17 +85,17 @@ OS4.0.8 与 OS4.0.11 的 stock qca 与自编驱动共有 555 个导入符号 CRC
 1. **KernelSU / SukiSU** 已安装并正常工作；
 2. **Vector 或 LSPosed** 任一已安装并运行，Zygisk 已启用；
 3. **小米互传**：`5.5.1_20261126_2148` 或 `5.5.0_20261029_1004`；
-4. **三星 S24 Ultra EZIF 固件**（必须，否则安装会中止）：
-   - 文件：`s24u-amss20.bin`
-   - SHA-256：`37d409044902fb5e4eb47aff5c543adb0dfd6a56e4e38ff723feb823bc8b522f`
-   - 放到 `/sdcard/Download/s24u-amss20.bin`
-   - 也可在电脑上运行 annibale 仓库的 `python firmware/get_amss20.py --push`
+4. **三星 S24 Ultra EZIF 固件**（v0.4.15 起自动获取，无需手动准备）：
+   - 安装时自动从三星官方 FUS 下载约 5 MB 并校验；失败不中止安装，开机后后台补拉；
+   - 也可在 WebUI 点「自动获取固件」，或 `sh /data/adb/modules/warsaw_airdrop/fetch-firmware.sh [--force]`；
+   - 仍支持手动放置 `/sdcard/Download/s24u-amss20.bin`
+     （SHA-256 `37d409044902fb5e4eb47aff5c543adb0dfd6a56e4e38ff723feb823bc8b522f`）
 
 ## 安装
 
 1. 退出“与 Apple 设备互传”页面，等普通 Wi-Fi 恢复；
 2. 在 KernelSU 管理器刷入
-   `warsaw-AirDrop-KernelSU-v0.4.14-warsaw1.zip`；
+   `warsaw-AirDrop-KernelSU-v0.4.15-warsaw1.zip`；
 3. 安装器会硬校验设备/SoC/SDK/root 框架；版本类不匹配只输出 `WARN:`，
    不再直接中止；
 4. 安装成功后重启；
@@ -176,7 +177,7 @@ STA 重新连接稳定 5 秒后再自动重新预热共存待机；用户主动�
    `service check com.domestic.xoscomm.IDomesticXOsComm/default`；若不存在，
    删除 `state/stop-supervisor`、`state/stop-broker` 后运行
    `sh /data/adb/modules/warsaw_airdrop/backend-action.sh start`。
-   v0.4.0/v0.4.1 的启动问题请升级 v0.4.14；
+   v0.4.0/v0.4.1 的启动问题请升级 v0.4.15；
 3. **重启后无限模式**：看 `state/compat-warn`，说明当前内核没有驱动集，
    普通 Wi-Fi 仍可用；
 3. **无法开机/卡开机动画**：KernelSU 安全模式（开机按住音量下）禁用
@@ -191,7 +192,8 @@ STA 重新连接稳定 5 秒后再自动重新预热共存待机；用户主动�
 - 安装器会替换运行中的 WLAN 驱动（失败会自动尝试恢复原厂），请不要在
   需要稳定网络的场景下测试；
 - 未收录版本属于“可安装、不可激活”，不是“已验证可用”；
-- 公开包不含固件；含固件包仅限本地测试，不要公开分发。
+- 公开包不含固件，由模块自动从三星官方获取并校验；含固件包仅限本地测试，不要公开分发；
+- v0.4.15 看门狗：异常重启 1 次后下次启动进入安全模式（仅原厂 Wi-Fi），连续 2 次异常自动禁用模块，详情见 `state/boot-watchdog.log`。
 
 ## 出问题请提供
 
