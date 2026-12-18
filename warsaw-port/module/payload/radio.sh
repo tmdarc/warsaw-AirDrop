@@ -283,9 +283,9 @@ restore_service() {
 }
 
 restore_stock_settings() {
- echo "$saved_pci" > "$PCI"
- restore_service vendor.cnd "$saved_cnd"
- restore_service vendor.wifi_hal_legacy "$saved_hal"
+ echo "$saved_pci" > "$PCI" 2>/dev/null || true
+ restore_service vendor.cnd "$saved_cnd" || echo "WARN: vendor.cnd restore failed"
+ restore_service vendor.wifi_hal_legacy "$saved_hal" || echo "WARN: wifi_hal_legacy restore failed"
  if test "$saved_hal" = running; then
   for i in $(seq 1 16); do
    if test -e /sys/class/net/wlan0; then break; fi
@@ -294,21 +294,22 @@ restore_stock_settings() {
  fi
  setprop sys.xos.exclusive 0
  if test "$saved_scan" = 1; then
-  cmd wifi set-scan-always-available enabled
+  cmd wifi set-scan-always-available enabled >/dev/null 2>&1 || true
  else
-  cmd wifi set-scan-always-available disabled
+  cmd wifi set-scan-always-available disabled >/dev/null 2>&1 || true
  fi
  if test "${saved_wifi:-1}" = 1; then
-  cmd wifi set-wifi-enabled enabled
-  wait_wifi
+  cmd wifi set-wifi-enabled enabled >/dev/null 2>&1 || true
+  wait_wifi || echo WIFI_RECONNECT_PENDING
  else
-  cmd wifi set-wifi-enabled disabled
+  cmd wifi set-wifi-enabled disabled >/dev/null 2>&1 || true
  fi
- test "$(getprop init.svc.vendor.cnd)" = "$saved_cnd"
- test "$(getprop init.svc.vendor.wifi_hal_legacy)" = "$saved_hal"
- test "$(settings get global wifi_on)" = "${saved_wifi:-1}"
- test "$(settings get global wifi_scan_always_enabled)" = "$saved_scan"
- test "$(cat "$PCI")" = "$saved_pci"
+ test "$(getprop init.svc.vendor.cnd)" = "$saved_cnd" || echo "WARN: vendor.cnd state mismatch"
+ test "$(getprop init.svc.vendor.wifi_hal_legacy)" = "$saved_hal" || echo "WARN: wifi_hal_legacy state mismatch"
+ test "$(settings get global wifi_on)" = "${saved_wifi:-1}" || echo "WARN: wifi_on state mismatch"
+ test "$(settings get global wifi_scan_always_enabled)" = "$saved_scan" || echo "WARN: wifi_scan_always_enabled state mismatch"
+ test "$(cat "$PCI")" = "$saved_pci" || echo "WARN: pci power state mismatch"
+ return 0
 }
 
 snapshot() {
@@ -588,6 +589,9 @@ restore() {
  . "$STATE/saved.env"
  setstate RESTORING
  if test "${saved_boot:-}" != "$(cat /proc/sys/kernel/random/boot_id)"; then
+  # Fresh boot: vendor init already loaded stock WLAN/firmware and Wi-Fi services
+  # are still coming up. Never call cmd wifi here (it may fail mid-boot and abort
+  # bootstrap under set -e); just clear stale session state and let Android connect.
   stock_clean
   if ! firmware_check; then
    echo "WARN: unrecognized stock amss20.bin; restoring without firmware hash gate" >&2
@@ -595,7 +599,8 @@ restore() {
   if test ! -e "$W"; then bounded insmod "$STOCK"; fi
   stock_files
   clean_routes
-  restore_stock_settings
+  test -z "${saved_pci:-}" || echo "$saved_pci" > "$PCI" 2>/dev/null || true
+  setprop sys.xos.exclusive 0
   mv "$STATE/saved.env" "$STATE/previous-boot.env"
   setstate STOCK_RESTORED
   return 0

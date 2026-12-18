@@ -14,7 +14,12 @@ case "$pid" in
  *) if grep -zaq "$moddir/supervisor.sh" "/proc/$pid/cmdline" 2>/dev/null; then echo NATIVE_SUPERVISOR_ALREADY_RUNNING; exit 0; fi ;;
 esac
 . "$moddir/verify.sh"
-if test -e "$root/state/saved.env"; then sh "$root/radio.sh" restore 6>&-; fi
+if test -e "$root/state/saved.env"; then
+ sh "$root/radio.sh" restore 6>&- || echo BOOT_RESTORE_FAILED >&2
+ if test -e "$root/state/saved.env"; then
+  mv "$root/state/saved.env" "$root/state/previous-boot.env" 2>/dev/null || true
+ fi
+fi
 rm -f "$root/state/boot-approved" "$root/state/page-active" "$root/background-receive.enabled"
 rm -f "$root/state/stop-supervisor" "$root/state/stop-broker"
 verify_rc=0
