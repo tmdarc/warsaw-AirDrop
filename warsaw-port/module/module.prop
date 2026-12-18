@@ -1,6 +1,6 @@
 id=warsaw_airdrop
 name=K90U AirDrop (warsaw)
-version=0.4.8-warsaw1
-versionCode=22
+version=0.4.14-warsaw1
+versionCode=28
 author=warsaw port (based on RyanChanUnknown/annibale-AirDrop)
 description=REDMI K90 Ultra (warsaw)。按内核指纹匹配驱动：未收录的 HyperOS/内核仍可安装，但 AirDrop 后端保持不激活，普通 Wi-Fi 不受影响。WebUI 提供实验性 AirDrop+Wi-Fi 共存开关。

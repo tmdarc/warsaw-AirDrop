@@ -60,7 +60,7 @@ button:disabled{opacity:.5}
     <button id="refresh">刷新状态</button>
   </section>
 
-  <p class="warn">实验功能：开启开关或重启后会一次性切到共存驱动，Wi-Fi 会重连一次；之后打开/退出 AirDrop 期间 Wi-Fi 不再断链。共存驱动就绪后 PT 会话会常驻以支持再次进入不再断链，可能影响 Wi-Fi 扫描/漫游；关闭开关或重启会恢复原厂驱动（Wi-Fi 会重连一次）。需要 Wi-Fi 连接在 2.4 GHz 或非 DFS 5 GHz（5180–5240 / 5745–5825 MHz）；其他情况自动回退独占。5GHz 需要“共存 Hook”在 Vector/LSPosed 中启用（作用域：小米互传）。</p>
+  <p class="warn">实验功能：开启开关或重启后会一次性切到共存驱动，Wi-Fi 会重连一次；之后打开/退出 AirDrop 期间 Wi-Fi 不再断链。退出 AirDrop 后保留 PT 会话 30 秒以便快速再次进入；超过 30 秒无会话自动释放 PT/wonder/owly 回到低功耗待机（Wi-Fi 会重连一次，下次打开 AirDrop 需 2–4 秒）。关闭开关或重启会恢复原厂驱动（Wi-Fi 会重连一次）。需要 Wi-Fi 连接在 2.4 GHz 或非 DFS 5 GHz（5180–5240 / 5745–5825 MHz）；其他情况自动回退独占。5GHz 共存 Hook 已合并进 K90 Ultra（org.annibale.xoscompat），只需在 Vector/LSPosed 中启用它（作用域：小米互传）。</p>
 </div>
 <script>
 (function () {

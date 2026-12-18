@@ -1,5 +1,6 @@
 package org.annibale.xoscompat;
 import android.app.PendingIntent;
+import android.content.Intent;
 import android.graphics.drawable.Icon;
 import android.service.quicksettings.*;
 public final class AirDropTile extends TileService {
@@ -11,7 +12,8 @@ public final class AirDropTile extends TileService {
  }
  @Override public void onClick(){
   super.onClick();
-  PendingIntent launch=PendingIntent.getActivity(this,0,ControlActivity.receiveIntent(),PendingIntent.FLAG_UPDATE_CURRENT|PendingIntent.FLAG_IMMUTABLE);
+  Intent launchIntent=new Intent(this,ControlActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK|Intent.FLAG_ACTIVITY_CLEAR_TOP);
+  PendingIntent launch=PendingIntent.getActivity(this,0,launchIntent,PendingIntent.FLAG_UPDATE_CURRENT|PendingIntent.FLAG_IMMUTABLE);
   startActivityAndCollapse(launch);
  }
 }

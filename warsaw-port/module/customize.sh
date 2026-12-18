@@ -22,28 +22,9 @@ if test "$apk_rc" != 0 || ! printf '%s\n' "$apk_result" | grep -q '^Success$'; t
 fi
 ui_print "- Reboot, then activate K90 AirDrop in LSPosed (MIShare scope only)."
 ui_print "- No separate app root authorization is required."
-hook_apk="$MODPATH/companion/AirDrop-Coexist-Hook.apk"
-if test -f "$hook_apk"; then
- ui_print "- Installing experimental AirDrop + Wi-Fi coexist hook..."
- hook_stage=$(mktemp /data/local/tmp/airdrop-coexist-hook.XXXXXX) || hook_stage=
- if test -n "$hook_stage"; then
-  cp "$hook_apk" "$hook_stage"
-  chmod 644 "$hook_stage"
-  chcon u:object_r:shell_data_file:s0 "$hook_stage" || true
-  hook_result=$(pm install -r --user 0 "$hook_stage" 2>&1)
-  hook_rc=$?
-  rm -f "$hook_stage"
-  if test "$hook_rc" = 0 && printf '%s
-' "$hook_result" | grep -q '^Success$'; then
-   if test -x /data/adb/lspd/cli; then
-    /data/adb/lspd/cli modules enable org.annibale.xoscoexist >/dev/null 2>&1 || true
-    /data/adb/lspd/cli scope add org.annibale.xoscoexist com.miui.mishare.connectivity/0 >/dev/null 2>&1 || true
-   fi
-   ui_print "- Coexist hook installed. Enable it in LSPosed/Vector for MIShare if not enabled automatically."
-  else
-   ui_print "! WARN: coexist hook APK install failed; coexist mode may disconnect Wi-Fi on 5GHz"
-  fi
- else
-  ui_print "! WARN: could not stage coexist hook APK"
- fi
+# The Wi-Fi coexist hook is now merged into K90 Ultra (org.annibale.xoscompat).
+# Remove the old separate hook package if upgrading from v0.4.13 or older.
+if pm path org.annibale.xoscoexist >/dev/null 2>&1; then
+ ui_print "- Removing old separate coexist hook (merged into K90 Ultra)..."
+ pm uninstall --user 0 org.annibale.xoscoexist >/dev/null 2>&1 || true
 fi

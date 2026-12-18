@@ -51,9 +51,9 @@ status() {
  echo "COEXIST_MODE=$(current_mode)"
  echo "RADIO_STATE=$(cat "$R/state/status" 2>/dev/null || echo UNKNOWN)"
  hook_state=missing
- if pm path org.annibale.xoscoexist >/dev/null 2>&1; then
+ if pm path org.annibale.xoscompat >/dev/null 2>&1; then
   hook_state=installed
-  if test -x /data/adb/lspd/cli && /data/adb/lspd/cli modules ls 2>/dev/null | grep -qE '^org\.annibale\.xoscoexist[[:space:]]+[0-9]+[[:space:]]+enabled'; then
+  if test -x /data/adb/lspd/cli && /data/adb/lspd/cli modules ls 2>/dev/null | grep -qE '^org\.annibale\.xoscompat[[:space:]]+[0-9]+[[:space:]]+enabled'; then
    hook_state=enabled
   fi
  fi

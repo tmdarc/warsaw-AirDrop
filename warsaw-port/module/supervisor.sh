@@ -41,16 +41,110 @@ cleanup() {
 trap cleanup EXIT
 trap 'stage=signal; exit 0' TERM INT HUP
 step() { stage=$1; shift; echo "STEP_BEGIN $stage"; "$@"; echo "STEP_OK $stage"; }
+trampoline_enabled() {
+ _tr_out=$(pm query-activities --components -a android.intent.action.SEND -t '*/*' -n "$trampoline" 2>&1) || return 0
+ case "$_tr_out" in
+  *AirDropShareTrampolineActivity*) return 0 ;;
+  *'No activities found'*) return 1 ;;
+  *) return 0 ;;
+ esac
+}
 # Re-enabling the trampoline broadcasts PACKAGE_CHANGED, which makes AMS kill
 # the foreground MiShare task. Never touch it while a session or AirDrop page
-# is active.
+# is active. Coexist standby keeps saved.env (PT session held), so guard on the
+# live radio state and foreground task rather than on saved.env.
 enable_trampoline() {
- test ! -e "$state/saved.env" || return 0
+ test "$(getprop sys.boot_completed 2>/dev/null || true)" = 1 || return 0
  _tr_status=$(cat "$state/status" 2>/dev/null || true)
- case "$_tr_status" in ENTERING|XOS_READY|RESTORING) return 0 ;; esac
+ case "$_tr_status" in ENTERING|XOS_READY|RESTORING|COEXIST_PREPARING) return 0 ;; esac
+ if trampoline_enabled; then return 0; fi
  _tr_top=$(dumpsys activity activities 2>/dev/null | grep -m1 'topResumedActivity' || true)
  case "$_tr_top" in *com.miui.mishare.connectivity*) return 0 ;; esac
- pm enable --user 0 "$trampoline" >/dev/null 2>&1 || true
+ if pm enable --user 0 "$trampoline" >/dev/null 2>&1; then
+  echo "TRAMPOLINE_REENABLED status=$_tr_status"
+ fi
+}
+coexist_mode_on() {
+ case "$(tr -d '\r\n ' 2>/dev/null < "$root/coexist.mode" || true)" in
+  on|1|true|yes) return 0 ;;
+ esac
+ return 1
+}
+coexist_saved() { grep -q '^saved_coexist=1$' "$state/saved.env" 2>/dev/null; }
+wifi_connected() { iw dev wlan0 link 2>/dev/null | grep -q 'Connected to '; }
+wifi_user_enabled() { test "$(settings get global wifi_on 2>/dev/null || true)" = 1; }
+coexist_lost_ticks=0
+coexist_up_ticks=0
+coexist_hold_ticks=0
+coexist_hold_timeout=30
+coexist_pt_published() {
+ grep -q 'published=1' /sys/module/qca_cld3_kiwi_v2/parameters/pt_activate 2>/dev/null
+}
+coexist_restore_stock() {
+ if ! wifi_user_enabled; then
+  # User turned Wi-Fi off while in coexist hold: keep it off after restore.
+  sed 's/^saved_wifi=.*/saved_wifi=0/' "$state/saved.env" > "$state/saved.env.tmp" &&
+   chmod 600 "$state/saved.env.tmp" && mv "$state/saved.env.tmp" "$state/saved.env"
+ fi
+ sh "$radio" restore 6>&- || echo COEXIST_STA_LOST_RESTORE_FAILED
+}
+# In coexist hold/standby the PASSTHRU vdev occupies 5GHz channel 149. Once the
+# STA link drops, the driver policy can no longer build a valid PCL and 5GHz
+# scans fail with START_FAILED (only 2.4GHz results), so the phone cannot find
+# or reconnect to 5GHz Wi-Fi. Fall back to the stock driver when Wi-Fi is on
+# but unassociated, then re-arm coexist once the STA link is back. A hold
+# session left idle for coexist_hold_timeout seconds is torn down to the light
+# standby state (PT/wonder/owly released, custom qca kept for STA) to save
+# power; it re-activates PT on the next AirDrop open without dropping Wi-Fi.
+maintain_coexist() {
+ if ! coexist_mode_on; then coexist_lost_ticks=0; coexist_up_ticks=0; coexist_hold_ticks=0; return 0; fi
+ _mc_status=$(cat "$state/status" 2>/dev/null || true)
+ case "$_mc_status" in IDLE_READY|STOCK_RESTORED) ;; *) coexist_lost_ticks=0; coexist_up_ticks=0; coexist_hold_ticks=0; return 0 ;; esac
+ if coexist_saved; then
+  coexist_up_ticks=0
+  if coexist_pt_published; then
+   if wifi_connected; then
+    coexist_lost_ticks=0
+    coexist_hold_ticks=$((coexist_hold_ticks + 1))
+    if test "$coexist_hold_ticks" -ge "$coexist_hold_timeout"; then
+     coexist_hold_ticks=0
+     echo "COEXIST_HOLD_TIMEOUT transition_to_standby"
+     sh "$radio" standby 6>&- || echo COEXIST_STANDBY_FAILED
+    fi
+    return 0
+   fi
+   coexist_hold_ticks=0
+   coexist_lost_ticks=$((coexist_lost_ticks + 1))
+   if test "$coexist_lost_ticks" -ge 3; then
+    coexist_lost_ticks=0
+    echo "COEXIST_HOLD_STA_LOST status=$_mc_status restore_stock"
+    coexist_restore_stock
+   fi
+   return 0
+  fi
+  coexist_hold_ticks=0
+  if wifi_connected; then coexist_lost_ticks=0; return 0; fi
+  coexist_lost_ticks=$((coexist_lost_ticks + 1))
+  if test "$coexist_lost_ticks" -ge 3; then
+   coexist_lost_ticks=0
+   if wifi_user_enabled; then
+    echo "COEXIST_STA_LOST status=$_mc_status restore_stock_for_scan"
+    sh "$radio" restore 6>&- || echo COEXIST_STA_LOST_RESTORE_FAILED
+   fi
+  fi
+  return 0
+ fi
+ coexist_hold_ticks=0
+ if wifi_connected; then
+  coexist_up_ticks=$((coexist_up_ticks + 1))
+  if test "$coexist_up_ticks" -ge 5; then
+   coexist_up_ticks=0
+   echo "COEXIST_REARM status=$_mc_status"
+   sh "$radio" idle 6>&- || echo COEXIST_REARM_FAILED
+  fi
+ else
+  coexist_up_ticks=0
+ fi
 }
 echo $$ > "$state/supervisor.pid"
 stage=uid_lookup
@@ -92,13 +186,10 @@ applied=1
 step sepolicy_apply "$ksud" sepolicy patch "allow $rule"
 stage=running
 echo SUPERVISOR_READY
-tick=0
 while test ! -e "$state/stop-supervisor" && test ! -e "$moddir/disable" && test ! -e "$moddir/remove"; do
  if ! kill -0 "$bridge" 2>/dev/null; then stage=bridge_exited; exit 1; fi
- tick=$((tick + 1))
- if test $((tick % 30)) = 0; then
-  enable_trampoline
- fi
+ enable_trampoline
+ maintain_coexist
  sleep 1
 done
 stage=stop_requested

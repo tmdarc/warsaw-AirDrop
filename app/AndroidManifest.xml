@@ -1,6 +1,6 @@
-<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="org.annibale.xoscompat" android:versionCode="9" android:versionName="0.4.5">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="org.annibale.xoscompat" android:versionCode="12" android:versionName="0.4.8">
   <uses-sdk android:minSdkVersion="33" android:targetSdkVersion="36" />
-  <application android:label="K90 AirDrop" android:allowBackup="false" android:icon="@drawable/ic_airdrop" android:theme="@android:style/Theme.Material.Light.NoActionBar">
+  <application android:label="K90 Ultra" android:allowBackup="false" android:icon="@mipmap/ic_launcher" android:roundIcon="@mipmap/ic_launcher_round" android:theme="@android:style/Theme.Material.Light.NoActionBar">
     <meta-data android:name="xposedmodule" android:value="true" />
     <meta-data android:name="xposeddescription" android:value="原生 Apple 互传会话兼容与接收页面快捷入口" />
     <meta-data android:name="xposedminversion" android:value="82" />

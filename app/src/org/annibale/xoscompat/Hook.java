@@ -1,9 +1,12 @@
 package org.annibale.xoscompat;
 
 import android.content.BroadcastReceiver;
+import android.content.ComponentName;
 import android.content.Context;
 import android.content.Intent;
 import android.content.IntentFilter;
+import android.content.pm.PackageManager;
+import android.net.wifi.WifiInfo;
 import android.net.wifi.WifiManager;
 import android.util.Log;
 import de.robv.android.xposed.IXposedHookLoadPackage;
@@ -16,6 +19,7 @@ import java.util.Set;
 
 public final class Hook implements IXposedHookLoadPackage {
     private static final String PACKAGE = "com.miui.mishare.connectivity";
+    private static final String TRAMPOLINE = "com.xiaomi.sharop.AirDropShareTrampolineActivity";
     private static final String TAG = "AnnibaleXosCompat";
     private static final String RADIO_PROPERTY = "sys.xos.exclusive";
     private final Set<Method> hookedReceivers = new HashSet<>();
@@ -27,11 +31,13 @@ public final class Hook implements IXposedHookLoadPackage {
             return;
         }
 
-        Log.i(TAG, "HOOK_ACTIVE version=0.4.5");
+        Log.i(TAG, "HOOK_ACTIVE version=0.4.8");
         ReceiveShortcut.install();
         MdnsCompat.install();
+        keepTrampolineEnabled();
         getProperty = Class.forName("android.os.SystemProperties")
                 .getDeclaredMethod("get", String.class, String.class);
+        installCoexistHook();
         reportWhileExclusive("getWifiState", WifiManager.WIFI_STATE_ENABLED);
         reportWhileExclusive("isWifiEnabled", true);
         XposedBridge.hookMethod(WifiManager.class.getDeclaredMethod("setWifiEnabled", boolean.class),
@@ -60,6 +66,59 @@ public final class Hook implements IXposedHookLoadPackage {
                     && args[0] == BroadcastReceiver.class && args[1] == IntentFilter.class) {
                 XposedBridge.hookMethod(method, register);
             }
+        }
+    }
+
+    private void installCoexistHook() throws NoSuchMethodException {
+        XposedBridge.hookMethod(WifiInfo.class.getDeclaredMethod("getFrequency"),
+                new XC_MethodHook() {
+                    @Override
+                    protected void afterHookedMethod(MethodHookParam param) {
+                        if (!coexistActive()) {
+                            return;
+                        }
+                        Object result = param.getResult();
+                        if (result instanceof Integer) {
+                            int freq = (Integer) result;
+                            if (freq >= 5000 && freq < 6000) {
+                                param.setResult(2412);
+                                Log.i(TAG, "COEXIST_HIDE_5GHZ freq=" + freq);
+                            }
+                        }
+                    }
+                });
+        Log.i(TAG, "COEXIST_HOOK_ACTIVE");
+    }
+
+    private boolean coexistActive() {
+        try {
+            return "1".equals(getProperty.invoke(null, "sys.xos.coexist", "0"));
+        } catch (Throwable error) {
+            return false;
+        }
+    }
+
+    private void keepTrampolineEnabled() {
+        try {
+            XposedBridge.hookMethod(
+                    Class.forName("android.app.ApplicationPackageManager")
+                            .getDeclaredMethod("setComponentEnabledSetting",
+                                    ComponentName.class, int.class, int.class),
+                    new XC_MethodHook() {
+                        @Override
+                        protected void beforeHookedMethod(MethodHookParam param) {
+                            ComponentName component = (ComponentName) param.args[0];
+                            int state = (Integer) param.args[1];
+                            if (component != null && PACKAGE.equals(component.getPackageName())
+                                    && TRAMPOLINE.equals(component.getClassName())
+                                    && state == PackageManager.COMPONENT_ENABLED_STATE_DISABLED) {
+                                Log.i(TAG, "TRAMPOLINE_DISABLE_BLOCKED");
+                                param.setResult(null);
+                            }
+                        }
+                    });
+        } catch (Throwable error) {
+            Log.w(TAG, "Could not hook trampoline component state", error);
         }
     }
 
