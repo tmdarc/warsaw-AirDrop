@@ -1,5 +1,40 @@
 # 变更记录
 
+## v0.4.17-warsaw1（2026-12-18）
+
+兼容 APK 0.4.9：AirDrop 接收跟随小米互传“所有人（10 分钟）”开关；共存模式支持热点；移除 app 私有磁贴。
+
+### 变更
+
+- 兼容 APK `org.annibale.xoscompat` 升到 `0.4.9`（versionCode 13）：
+  - 新增 `ReceiveWindow.java`（`Hook.java` 加载）：在小米互传主进程监听 `Settings.System`
+    `mishare_switch_status`（0 关闭 / 1 同账号 / 2 所有人）。值为 2 时向 `MiShareService`
+    发送 `AIRDROP_FORCE_START_RECEIVE` 启动 AirDrop 接收，不再需要停留在“与 Apple 设备互传”
+    页面；值变为非 2（手动关闭或小米互传 10 分钟自动回收）时调用
+    `AirDropService.stopSharopSession(...)` 并发送 `AIRDROP_FORCE_STOP_RECEIVE` 停止接收、
+    恢复 Wi-Fi；
+  - 移除 app 私有磁贴 `AirDropTile`（Manifest 不再声明该 service，`bootstrap.sh` 不再
+    `add-tile`，`customize.sh` 升级时移除旧磁贴）；官方“小米互传”磁贴/设置开关即可同时
+    开启 10 分钟 AirDrop；
+  - Manifest 增加 `WRITE_SETTINGS` 权限；安装脚本与开机脚本自动授予
+    `org.annibale.xoscompat` 的 `android:write_settings` appop；
+  - 保留桌面“K90 Ultra”入口（`ControlActivity`）手动打开接收页；`HOOK_ACTIVE version=0.4.9`。
+- 共存模式热点兼容（`supervisor.sh` / `radio.sh`）：
+  - 新增 `hotspot_active()` 检测（`iw dev` 的 AP 类型网卡、`ap_br*`/`softap*`/`swlan*`、
+    `sys.wifiap.enabled`、`vendor.hostapd`/`hostapd` 服务、`dumpsys wifi` SoftAP 状态）；
+  - 检测到热点开启/开启中时自动 `radio.sh restore` 切回原厂驱动与固件，热点期间不再重新
+    预热共存；热点关闭且 Wi-Fi 重连稳定 5 秒后自动重新预热共存；
+  - 共存 standby 期间 Wi-Fi 断开连续 3 秒无条件恢复原厂驱动（覆盖热点关闭 Wi-Fi 的情况）；
+  - `radio.sh coexist_prepare()` 在热点开启时直接回退原厂驱动（`COEXIST_PREPARE_FALLBACK
+    reason=hotspot`）。
+- `module.prop` 升到 `0.4.17-warsaw1`（versionCode 31）。
+
+### 验证
+
+- 已实机安装并重启 v0.4.17：APK 0.4.9 安装成功、`android:write_settings: allow`、
+  `module.prop` 与 `payload/installation.sha256`（含新 `radio.sh`）校验通过；
+- `ReceiveWindow` 的开关联动与热点回退流程尚待解锁屏幕后的实机交互验证。
+
 ## v0.4.16-warsaw1（2026-12-18）
 
 修复 AirDrop 发现偶发长时间无结果：mDNS 发现加速触发改为对端在线期间周期重试。

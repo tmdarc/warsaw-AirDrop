@@ -88,6 +88,21 @@ coexist_restore_stock() {
  fi
  sh "$radio" restore 6>&- || echo COEXIST_STA_LOST_RESTORE_FAILED
 }
+# The custom qca driver + EZIF firmware in coexist standby does not provide a
+# usable SoftAP. When the hotspot is (being) enabled, fall back to the stock
+# driver and keep coexist disarmed until the hotspot is gone and Wi-Fi is back.
+hotspot_active() {
+ iw dev 2>/dev/null | grep -qE '^[[:space:]]*type AP$' && return 0
+ for _hs in /sys/class/net/ap_br* /sys/class/net/softap* /sys/class/net/swlan*; do
+  test -e "$_hs" && return 0
+ done
+ case "$(getprop sys.wifiap.enabled 2>/dev/null || true)" in 1|true|on) return 0 ;; esac
+ case "$(getprop init.svc.vendor.hostapd 2>/dev/null || true):$(getprop init.svc.hostapd 2>/dev/null || true)" in
+  running:*|*:running) return 0 ;;
+ esac
+ dumpsys wifi 2>/dev/null | grep -qE 'SoftAp.*(ENABLED|StartedState|mState=ENABLED)|mApInterfaceName=(ap|swlan|softap)' && return 0
+ return 1
+}
 # In coexist hold/standby the PASSTHRU vdev occupies 5GHz channel 149. Once the
 # STA link drops, the driver policy can no longer build a valid PCL and 5GHz
 # scans fail with START_FAILED (only 2.4GHz results), so the phone cannot find
@@ -100,6 +115,15 @@ maintain_coexist() {
  if ! coexist_mode_on; then coexist_lost_ticks=0; coexist_up_ticks=0; coexist_hold_ticks=0; return 0; fi
  _mc_status=$(cat "$state/status" 2>/dev/null || true)
  case "$_mc_status" in IDLE_READY|STOCK_RESTORED) ;; *) coexist_lost_ticks=0; coexist_up_ticks=0; coexist_hold_ticks=0; return 0 ;; esac
+ if hotspot_active; then
+  coexist_up_ticks=0; coexist_hold_ticks=0
+  if coexist_saved; then
+   coexist_lost_ticks=0
+   echo "COEXIST_HOTSPOT_DETECTED status=$_mc_status restore_stock"
+   coexist_restore_stock
+  fi
+  return 0
+ fi
  if coexist_saved; then
   coexist_up_ticks=0
   if coexist_pt_published; then
@@ -127,10 +151,10 @@ maintain_coexist() {
   coexist_lost_ticks=$((coexist_lost_ticks + 1))
   if test "$coexist_lost_ticks" -ge 3; then
    coexist_lost_ticks=0
-   if wifi_user_enabled; then
-    echo "COEXIST_STA_LOST status=$_mc_status restore_stock_for_scan"
-    sh "$radio" restore 6>&- || echo COEXIST_STA_LOST_RESTORE_FAILED
-   fi
+   # Also covers Wi-Fi being switched off by enabling the hotspot or by the
+   # user: restore the stock driver instead of keeping the custom one loaded.
+   echo "COEXIST_STA_LOST status=$_mc_status restore_stock_for_scan_or_hotspot"
+   coexist_restore_stock
   fi
   return 0
  fi

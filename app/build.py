@@ -9,7 +9,7 @@ win=os.name=='nt'
 aapt2=tools/('aapt2.exe' if win else 'aapt2')
 d8=tools/('d8.bat' if win else 'd8')
 apksigner=tools/('apksigner.bat' if win else 'apksigner')
-out_name='Annibale-XOS-Compat-v0.4.8-Native.apk'
+out_name='Annibale-XOS-Compat-v0.4.9-Native.apk'
 build=root/'build'
 for d in ['stubs','classes','generated','dex']:
     stage=(build/d).resolve()

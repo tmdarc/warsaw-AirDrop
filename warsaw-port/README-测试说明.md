@@ -3,7 +3,7 @@
 这个包以 `RyanChanUnknown/annibale-AirDrop` v0.3.6 为基线，针对 REDMI K90
 Ultra（warsaw / M332BF）移植。v0.4.0 起安装器和开机 Guard 改为按内核指纹
 匹配驱动：**未收录的 HyperOS / 内核也能安装，但 AirDrop 后端保持不激活，
-普通 Wi-Fi 不受影响。** v0.4.16 修复发现加速触发时序（周期重试 mDNS 查询）；v0.4.15 固件自动获取（三星官方 FUS，约 5 MB，安装/开机/WebUI 均可）+ 开机看门狗（异常自动安全模式、连续异常自禁用，保证能开机）；v0.4.14 合并共存 Hook 到 K90 Ultra（不再需要第二个 APK，旧 org.annibale.xoscoexist 自动卸载）；v0.4.13 卸载脚本清理全部残留并保留 Download 固件；v0.4.12 共存常驻 30 秒无操作自动降回 standby；v0.4.11 修复共存常驻时断 Wi-Fi 后搜不到 5GHz；v0.4.10 修复点击图标提示“无法打开接收页面”并更新简洁平面图标/改名 K90 Ultra；v0.4.9 重做应用图标并重新签名兼容 APK；v0.4.8 修复关闭/开启共存开关后立即打开 AirDrop 时的并发问题；v0.4.7 修复共存模式重启后 AirDrop 打不开；v0.4.6 共存策略为预加载驱动并常驻会话，AirDrop 使用期间 Wi-Fi 不断链；
+普通 Wi-Fi 不受影响。** v0.4.17 AirDrop 接收跟随小米互传“所有人（10 分钟）”开关、移除 app 私有磁贴、共存模式热点自动回退原厂驱动；v0.4.16 修复发现加速触发时序（周期重试 mDNS 查询）；v0.4.15 固件自动获取（三星官方 FUS，约 5 MB，安装/开机/WebUI 均可）+ 开机看门狗（异常自动安全模式、连续异常自禁用，保证能开机）；v0.4.14 合并共存 Hook 到 K90 Ultra（不再需要第二个 APK，旧 org.annibale.xoscoexist 自动卸载）；v0.4.13 卸载脚本清理全部残留并保留 Download 固件；v0.4.12 共存常驻 30 秒无操作自动降回 standby；v0.4.11 修复共存常驻时断 Wi-Fi 后搜不到 5GHz；v0.4.10 修复点击图标提示“无法打开接收页面”并更新简洁平面图标/改名 K90 Ultra；v0.4.9 重做应用图标并重新签名兼容 APK；v0.4.8 修复关闭/开启共存开关后立即打开 AirDrop 时的并发问题；v0.4.7 修复共存模式重启后 AirDrop 打不开；v0.4.6 共存策略为预加载驱动并常驻会话，AirDrop 使用期间 Wi-Fi 不断链；
 并精简
 驱动/工具调试符号。
 
@@ -95,7 +95,7 @@ OS4.0.8 与 OS4.0.11 的 stock qca 与自编驱动共有 555 个导入符号 CRC
 
 1. 退出“与 Apple 设备互传”页面，等普通 Wi-Fi 恢复；
 2. 在 KernelSU 管理器刷入
-   `warsaw-AirDrop-KernelSU-v0.4.16-warsaw1.zip`；
+   `warsaw-AirDrop-KernelSU-v0.4.17-warsaw1.zip`；
 3. 安装器会硬校验设备/SoC/SDK/root 框架；版本类不匹配只输出 `WARN:`，
    不再直接中止；
 4. 安装成功后重启；

@@ -29,7 +29,7 @@ def main():
         path = MODULE / 'payload' / name
         if not path.is_file() or hashlib.sha256(path.read_bytes()).hexdigest() != digest:
             raise SystemExit('Payload hash mismatch: ' + name)
-    apk = ROOT / 'app/build/Annibale-XOS-Compat-v0.4.8-Native.apk'
+    apk = ROOT / 'app/build/Annibale-XOS-Compat-v0.4.9-Native.apk'
     if apk.is_file():
         shutil.copyfile(apk, MODULE / 'companion/Annibale-XOS-Compat.apk')
     files = {p.relative_to(MODULE).as_posix(): p.read_bytes() for p in sorted(MODULE.rglob('*'))

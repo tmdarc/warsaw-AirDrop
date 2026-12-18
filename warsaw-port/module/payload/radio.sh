@@ -78,6 +78,21 @@ coexist_enabled() {
  _coexist_value=$(tr -d '\r\n ' < "$R/coexist.mode" 2>/dev/null || true)
  case "$_coexist_value" in on|1|true|yes) return 0 ;; *) return 1 ;; esac
 }
+# The custom coexist driver cannot serve a SoftAP; keep coexist disarmed while
+# the hotspot is active (supervisor re-arms it after the hotspot is turned off
+# and Wi-Fi reconnects).
+hotspot_active() {
+ iw dev 2>/dev/null | grep -qE '^[[:space:]]*type AP$' && return 0
+ for _hs in /sys/class/net/ap_br* /sys/class/net/softap* /sys/class/net/swlan*; do
+  test -e "$_hs" && return 0
+ done
+ case "$(getprop sys.wifiap.enabled 2>/dev/null || true)" in 1|true|on) return 0 ;; esac
+ case "$(getprop init.svc.vendor.hostapd 2>/dev/null || true):$(getprop init.svc.hostapd 2>/dev/null || true)" in
+  running:*|*:running) return 0 ;;
+ esac
+ dumpsys wifi 2>/dev/null | grep -qE 'SoftAp.*(ENABLED|StartedState|mState=ENABLED)|mApInterfaceName=(ap|swlan|softap)' && return 0
+ return 1
+}
 sync_coexist_prop() {
  if coexist_enabled; then setprop sys.xos.coexist 1; else setprop sys.xos.coexist 0; fi
 }
@@ -480,6 +495,10 @@ coexist_prepare() (
  # Wi-Fi reconnects here; later AirDrop enter/leave keep the same STA link.
  set -e
  test ! -e "$STATE/saved.env"
+ if hotspot_active; then
+  echo "COEXIST_PREPARE_FALLBACK sta_freq=0 reason=hotspot"
+  return 1
+ fi
  if test -e /sys/module/wonder || test -e /sys/module/houji_wonder_bridge; then
   unload_idle
  fi
