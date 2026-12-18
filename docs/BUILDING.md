@@ -1,3 +1,6 @@
+> 本文是 annibale 上游基线的构建说明（v0.3.6）。K90U（warsaw）移植的模块打包、APK 重编、
+> 固件获取与驱动重编说明见 [`warsaw-port/docs/BUILDING.md`](../warsaw-port/docs/BUILDING.md)。
+
 # 构建与复现
 
 ## 打包已验证的运行文件

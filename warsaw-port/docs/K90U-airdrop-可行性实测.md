@@ -5,7 +5,7 @@
 
 ## 一、项目存放位置
 
-- 仓库：`/Users/duhuaiyuan/Documents/cherry_work/houji-airdrop`（浅克隆，约 60 MB）
+- 仓库：本地 `houji-airdrop` 工作目录（浅克隆，约 60 MB）
 - 探测产物：`device-probe/`（MIShare 5.4.1 / 5.5.0 APK、解包出的 dex 与 so，仅用于分析）
 
 ## 二、设备实测结果（全部为只读查询，未改动手机）

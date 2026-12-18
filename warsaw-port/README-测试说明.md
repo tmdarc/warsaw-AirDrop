@@ -3,7 +3,7 @@
 这个包以 `RyanChanUnknown/annibale-AirDrop` v0.3.6 为基线，针对 REDMI K90
 Ultra（warsaw / M332BF）移植。v0.4.0 起安装器和开机 Guard 改为按内核指纹
 匹配驱动：**未收录的 HyperOS / 内核也能安装，但 AirDrop 后端保持不激活，
-普通 Wi-Fi 不受影响。** v0.4.10 修复点击图标提示“无法打开接收页面”并更新简洁平面图标/改名 K90 Ultra；v0.4.9 重做应用图标并重新签名兼容 APK；v0.4.8 修复关闭/开启共存开关后立即打开 AirDrop 时的并发问题；v0.4.7 修复共存模式重启后 AirDrop 打不开；v0.4.6 共存策略为预加载驱动并常驻会话，AirDrop 使用期间 Wi-Fi 不断链；
+普通 Wi-Fi 不受影响。** v0.4.14 合并共存 Hook 到 K90 Ultra（不再需要第二个 APK，旧 org.annibale.xoscoexist 自动卸载）；v0.4.13 卸载脚本清理全部残留并保留 Download 固件；v0.4.12 共存常驻 30 秒无操作自动降回 standby；v0.4.11 修复共存常驻时断 Wi-Fi 后搜不到 5GHz；v0.4.10 修复点击图标提示“无法打开接收页面”并更新简洁平面图标/改名 K90 Ultra；v0.4.9 重做应用图标并重新签名兼容 APK；v0.4.8 修复关闭/开启共存开关后立即打开 AirDrop 时的并发问题；v0.4.7 修复共存模式重启后 AirDrop 打不开；v0.4.6 共存策略为预加载驱动并常驻会话，AirDrop 使用期间 Wi-Fi 不断链；
 并精简
 驱动/工具调试符号。
 
@@ -13,6 +13,9 @@ Ultra（warsaw / M332BF）移植。v0.4.0 起安装器和开机 Guard 改为按�
 |---|---|
 | OS4.0.8.0.XHPCNXM | 实机验证：双向传输、开机自启、Wi-Fi 恢复 |
 | OS4.0.11.0.XHPCNXM | 安装预检 `COMPATIBILITY_PASS`，AirDrop 实机传输待验证 |
+| v0.4.14 Hook 合并与清理 | 设备验证：仅保留 `org.annibale.xoscompat`（K90 Ultra），升级安装自动移除旧 `org.annibale.xoscoexist`；卸载后无 `/data/adb/warsaw-xos`、APK 与临时文件残留，Download 固件保留 |
+| v0.4.12 共存空闲 | 设备验证：退出 AirDrop 30 秒后自动 `standby` 释放 PT/wonder/owly；关闭 Wi-Fi 场景 restore 后保持 Wi-Fi 关闭 |
+| v0.4.11 5GHz 扫描修复 | 设备验证：共存常驻时关闭/重开 Wi-Fi 后 5GHz 扫描恢复正常，STA 重连 5 秒后自动重新预热共存 |
 | v0.4.10 入口修复 | 设备验证：重启后多次从桌面图标进入接收页成功进入 `XOS_READY`，转发器组件保持启用，无 `ActivityNotFoundException`；图标/名称已在应用信息页确认 |
 | v0.4.9 图标更新 | 设备验证：应用信息页显示新自适应图标（蓝青渐变 + 白色弧波），版本 0.4.6；模块安装成功，待重启激活 |
 | v0.4.8 并发修复 | 设备验证：预热/恢复进行中立即打开 AirDrop 成功进入 `XOS_READY`（过渡期屏蔽 Wi-Fi 瞬断）；AirDrop 页打开时关闭共存并重开正常；并发 on/off 串行恢复原厂与 Wi-Fi |
@@ -21,7 +24,7 @@ Ultra（warsaw / M332BF）移植。v0.4.0 起安装器和开机 Guard 改为按�
 | v0.4.5 共存实验 | 设备验证：5GHz（Dxx 5180MHz）共存会话 `XOS_READY` 期间 Wi-Fi 保持连接并 ping 通；退出恢复约 12s；未验证 Mac 实际传输与 2.4GHz 共存 |
 | v0.4.4 修复 | 设备验证：干净重启自启、`IDLE_READY`、打开 AirDrop 页 `XOS_READY` 并稳定保持、退出后 Wi-Fi 恢复 |
 | v0.4.3 通用兼容层 | 设备验证：`enter`/重复 `enter`/`leave`、Wi-Fi 恢复、stripped 驱动加载、`IDLE_READY`；AirDrop 传输待验证 |
-| v0.4.1 / v0.4.0 | 已废弃：开机 supervisor / 会话切换问题，请使用 v0.4.10 |
+| v0.4.1 / v0.4.0 | 已废弃：开机 supervisor / 会话切换问题，请使用 v0.4.14 |
 | iPhone ↔ K90U 双向 | 未验证 |
 
 > v0.4.8 的驱动二进制与 v0.3.7 相同（仅去除调试符号），功能逻辑见 CHANGELOG。
@@ -91,11 +94,11 @@ OS4.0.8 与 OS4.0.11 的 stock qca 与自编驱动共有 555 个导入符号 CRC
 
 1. 退出“与 Apple 设备互传”页面，等普通 Wi-Fi 恢复；
 2. 在 KernelSU 管理器刷入
-   `warsaw-AirDrop-KernelSU-v0.4.10-warsaw1.zip`；
+   `warsaw-AirDrop-KernelSU-v0.4.14-warsaw1.zip`；
 3. 安装器会硬校验设备/SoC/SDK/root 框架；版本类不匹配只输出 `WARN:`，
    不再直接中止；
 4. 安装成功后重启；
-5. 在 Vector / LSPosed 中启用“K90 AirDrop”（作用域只选“小米互传”）；
+5. 在 Vector / LSPosed 中启用“K90 Ultra”（作用域只选“小米互传”）；
 6. 控制中心添加“接收 Apple 文件”磁贴（模块会自动尝试添加）。
 
 旧版 v0.3.7 可保留作为回退包。
@@ -173,7 +176,7 @@ STA 重新连接稳定 5 秒后再自动重新预热共存待机；用户主动�
    `service check com.domestic.xoscomm.IDomesticXOsComm/default`；若不存在，
    删除 `state/stop-supervisor`、`state/stop-broker` 后运行
    `sh /data/adb/modules/warsaw_airdrop/backend-action.sh start`。
-   v0.4.0/v0.4.1 的启动问题请升级 v0.4.10；
+   v0.4.0/v0.4.1 的启动问题请升级 v0.4.14；
 3. **重启后无限模式**：看 `state/compat-warn`，说明当前内核没有驱动集，
    普通 Wi-Fi 仍可用；
 3. **无法开机/卡开机动画**：KernelSU 安全模式（开机按住音量下）禁用
