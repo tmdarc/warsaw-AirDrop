@@ -11,13 +11,17 @@
 #
 # Adding a kernel never requires editing a script: add an id to index.conf and
 # a matching <id>.conf next to it.
+#
+# Every temporary uses a _compat_ prefix. These functions are sourced by the
+# boot guard, so a generic name such as "root" would silently overwrite the
+# caller's runtime directory and break startup.
 
 compat_check_sha() { echo "$1  $2" | sha256sum -c - >/dev/null 2>&1; }
 
 # $1: space separated hashes, $2: file
 compat_check_any() {
- for hash in $1; do
-  compat_check_sha "$hash" "$2" && return 0
+ for _compat_hash in $1; do
+  compat_check_sha "$_compat_hash" "$2" && return 0
  done
  return 1
 }
@@ -34,20 +38,20 @@ compat_kernel_field() {
 
 # Print the matching set id for a kernel release (default: uname -r).
 compat_kernel_resolve() {
- dir=$1
- release=${2:-$(uname -r)}
- for id in $(compat_kernel_ids "$dir"); do
-  test -f "$dir/kernels/$id.conf" || continue
-  matched=$(
-   . "$dir/kernels/$id.conf"
-   if test -n "${kernel_release:-}" && test "$kernel_release" = "$release"; then
+ _compat_dir=$1
+ _compat_release=${2:-$(uname -r)}
+ for _compat_id in $(compat_kernel_ids "$_compat_dir"); do
+  test -f "$_compat_dir/kernels/$_compat_id.conf" || continue
+  _compat_matched=$(
+   . "$_compat_dir/kernels/$_compat_id.conf"
+   if test -n "${kernel_release:-}" && test "$kernel_release" = "$_compat_release"; then
     echo 1
-   elif test -n "${kernel_prefix:-}" && test "${release#"$kernel_prefix"}" != "$release"; then
+   elif test -n "${kernel_prefix:-}" && test "${_compat_release#"$kernel_prefix"}" != "$_compat_release"; then
     echo 1
    fi
   )
-  if test "$matched" = 1; then
-   echo "$id"
+  if test "$_compat_matched" = 1; then
+   echo "$_compat_id"
    return 0
   fi
  done
@@ -57,24 +61,24 @@ compat_kernel_resolve() {
 # Verify the bundled driver files for a set against their manifest hashes.
 # $1: compat dir, $2: set id, $3: root the paths are relative to
 compat_kernel_set_ok() {
- dir=$1
- id=$2
- root=$3
- test -n "$id" || return 1
- test -f "$dir/kernels/$id.conf" || return 1
- qca=$(compat_kernel_field "$dir" "$id" qca) || return 1
- qca_sha=$(compat_kernel_field "$dir" "$id" qca_sha) || return 1
- bridge=$(compat_kernel_field "$dir" "$id" bridge) || return 1
- bridge_sha=$(compat_kernel_field "$dir" "$id" bridge_sha) || return 1
- wonder=$(compat_kernel_field "$dir" "$id" wonder) || return 1
- wonder_sha=$(compat_kernel_field "$dir" "$id" wonder_sha) || return 1
- compat_check_sha "$qca_sha" "$root/$qca" || return 1
- compat_check_sha "$bridge_sha" "$root/$bridge" || return 1
- compat_check_sha "$wonder_sha" "$root/$wonder" || return 1
- config_sha=$(compat_kernel_field "$dir" "$id" config_sha)
- if test -n "$config_sha"; then
+ _compat_dir=$1
+ _compat_id=$2
+ _compat_root=$3
+ test -n "$_compat_id" || return 1
+ test -f "$_compat_dir/kernels/$_compat_id.conf" || return 1
+ _compat_qca=$(compat_kernel_field "$_compat_dir" "$_compat_id" qca) || return 1
+ _compat_qca_sha=$(compat_kernel_field "$_compat_dir" "$_compat_id" qca_sha) || return 1
+ _compat_bridge=$(compat_kernel_field "$_compat_dir" "$_compat_id" bridge) || return 1
+ _compat_bridge_sha=$(compat_kernel_field "$_compat_dir" "$_compat_id" bridge_sha) || return 1
+ _compat_wonder=$(compat_kernel_field "$_compat_dir" "$_compat_id" wonder) || return 1
+ _compat_wonder_sha=$(compat_kernel_field "$_compat_dir" "$_compat_id" wonder_sha) || return 1
+ compat_check_sha "$_compat_qca_sha" "$_compat_root/$_compat_qca" || return 1
+ compat_check_sha "$_compat_bridge_sha" "$_compat_root/$_compat_bridge" || return 1
+ compat_check_sha "$_compat_wonder_sha" "$_compat_root/$_compat_wonder" || return 1
+ _compat_config_sha=$(compat_kernel_field "$_compat_dir" "$_compat_id" config_sha)
+ if test -n "$_compat_config_sha"; then
   test -r /proc/config.gz || return 1
-  compat_check_sha "$config_sha" /proc/config.gz || return 1
+  compat_check_sha "$_compat_config_sha" /proc/config.gz || return 1
  fi
  return 0
 }

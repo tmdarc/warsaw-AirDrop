@@ -3,7 +3,8 @@
 这个包以 `RyanChanUnknown/annibale-AirDrop` v0.3.6 为基线，针对 REDMI K90
 Ultra（warsaw / M332BF）移植。v0.4.0 起安装器和开机 Guard 改为按内核指纹
 匹配驱动：**未收录的 HyperOS / 内核也能安装，但 AirDrop 后端保持不激活，
-普通 Wi-Fi 不受影响。**
+普通 Wi-Fi 不受影响。** v0.4.1 修复了 v0.4.0 开机后 supervisor 未启动的
+变量覆盖问题。
 
 ## 版本与状态
 
@@ -11,10 +12,11 @@ Ultra（warsaw / M332BF）移植。v0.4.0 起安装器和开机 Guard 改为按�
 |---|---|
 | OS4.0.8.0.XHPCNXM | 实机验证：双向传输、开机自启、Wi-Fi 恢复 |
 | OS4.0.11.0.XHPCNXM | 安装预检 `COMPATIBILITY_PASS`，AirDrop 实机传输待验证 |
-| v0.4.0 通用兼容层 | 本地静态验证通过，**尚未实机刷入** |
+| v0.4.1 通用兼容层 | 设备验证启动链路：supervisor、xos 服务、`IDLE_READY`；AirDrop 传输待验证 |
+| v0.4.0 | 已废弃：开机后 supervisor 未启动，请使用 v0.4.1 |
 | iPhone ↔ K90U 双向 | 未验证 |
 
-> v0.4.0 的内核驱动二进制与 v0.3.7 相同，只改了安装/开机/状态机逻辑。
+> v0.4.1 的内核驱动二进制与 v0.3.7 相同，只改了安装/开机/状态机逻辑。
 
 ## 包里有什么
 
@@ -81,7 +83,7 @@ OS4.0.8 与 OS4.0.11 的 stock qca 与自编驱动共有 555 个导入符号 CRC
 
 1. 退出“与 Apple 设备互传”页面，等普通 Wi-Fi 恢复；
 2. 在 KernelSU 管理器刷入
-   `warsaw-AirDrop-KernelSU-v0.4.0-warsaw1.zip`；
+   `warsaw-AirDrop-KernelSU-v0.4.1-warsaw1.zip`；
 3. 安装器会硬校验设备/SoC/SDK/root 框架；版本类不匹配只输出 `WARN:`，
    不再直接中止；
 4. 安装成功后重启；
@@ -116,7 +118,12 @@ adb shell su -c 'service check com.domestic.xoscomm.IDomesticXOsComm/default'
 
 1. **Wi-Fi 异常**：结束 AirDrop 页面，等待自动恢复；或
    `adb shell su -c 'sh /data/adb/warsaw-xos/radio.sh restore'`；
-2. **重启后无限模式**：看 `state/compat-warn`，说明当前内核没有驱动集，
+2. **小米互传提示版本不对 / xos 服务 `not found`**：先
+   `service check com.domestic.xoscomm.IDomesticXOsComm/default`；若不存在，
+   删除 `state/stop-supervisor`、`state/stop-broker` 后运行
+   `sh /data/adb/modules/warsaw_airdrop/backend-action.sh start`。
+   v0.4.0 的开机 bug 会导致该状态，请升级 v0.4.1；
+3. **重启后无限模式**：看 `state/compat-warn`，说明当前内核没有驱动集，
    普通 Wi-Fi 仍可用；
 3. **无法开机/卡开机动画**：KernelSU 安全模式（开机按住音量下）禁用
    `warsaw_airdrop`，或删除 `/data/adb/modules/warsaw_airdrop` 后重启；

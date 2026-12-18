@@ -46,7 +46,7 @@ rm -rf "$root/compat"
 cp -R "$moddir/compat" "$root/compat"
 chmod 700 "$root/compat" "$root/compat/kernels"
 chmod 600 "$root/compat"/*.conf "$root/compat"/kernels/*.conf "$root/compat/lib.sh"
-rm -f "$root/state/stop-supervisor"
+rm -f "$root/state/stop-supervisor" "$root/state/stop-broker"
 # Binder shellCommand passes stdin/stdout/stderr to system services. A log
 # labelled adb_data_file cannot be received there under SELinux Enforcing.
 # Keep both supervisor output descriptors on a pipe; only the logger opens it.

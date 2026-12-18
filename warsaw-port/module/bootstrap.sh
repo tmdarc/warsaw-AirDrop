@@ -16,7 +16,11 @@ esac
 . "$moddir/verify.sh"
 if test -e "$root/state/saved.env"; then sh "$root/radio.sh" restore 6>&-; fi
 rm -f "$root/state/boot-approved" "$root/state/page-active" "$root/background-receive.enabled"
-if ! KSU=true BOOTMODE=true verify_package "$moddir" >"$root/state/boot-guard.log" 2>&1; then
+rm -f "$root/state/stop-supervisor" "$root/state/stop-broker"
+verify_rc=0
+KSU=true BOOTMODE=true verify_package "$moddir" >"$root/state/boot-guard.log" 2>&1 || verify_rc=$?
+root=/data/adb/warsaw-xos
+if test "$verify_rc" != 0; then
  cat "$root/state/boot-guard.log"
  echo BOOT_GUARD_BLOCKED
  touch "$moddir/disable"
