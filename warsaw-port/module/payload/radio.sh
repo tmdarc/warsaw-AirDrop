@@ -15,14 +15,32 @@ W=/sys/module/qca_cld3_kiwi_v2
 AMSS=/vendor/firmware_mnt/image/kiwi/amss20.bin
 STOCK=/vendor_dlkm/lib/modules/qca_cld3_kiwi_v2.ko
 PCI=/sys/bus/pci/devices/0000:01:00.0/power/control
-ORIG=3044b0b5452b8b42405705121332ecb7f23ff1c63c519472d2f87f5abd92e359
 CANDIDATE=37d409044902fb5e4eb47aff5c543adb0dfd6a56e4e38ff723feb823bc8b522f
 TABLE=10074
 IFACE=xos0
+COMPAT=$R/compat
+kernel_id=
+kernel_ok=0
 
 test "$(id -u)" = 0
 test "$(getprop ro.product.device)" = warsaw
-test "$(getprop ro.build.version.incremental)" = OS4.0.11.0.XHPCNXM
+if test -f "$COMPAT/lib.sh"; then
+ . "$COMPAT/lib.sh"
+ kernel_id=$(compat_kernel_resolve "$COMPAT" "$(uname -r)" 2>/dev/null || true)
+ case "${1:-status}" in
+  status) ;;
+  *)
+   if test -n "$kernel_id" && compat_kernel_set_ok "$COMPAT" "$kernel_id" "$R" &&
+      compat_kernel_stock_ok "$COMPAT" "$kernel_id" "$STOCK" &&
+      compat_firmware_ok "$COMPAT" "$AMSS"; then
+    kernel_ok=1
+   fi ;;
+ esac
+else
+ echo "WARN: compatibility profiles missing; backend will stay inactive" >&2
+fi
+# Fast query used by the supervisor; no lock or mount namespace needed.
+case "${1:-status}" in kernel) test "$kernel_ok" = 1; exit $? ;; esac
 if test "$(readlink /proc/self/ns/mnt)" != "$(readlink /proc/1/ns/mnt)"; then
  exec "$BB" nsenter -t 1 -m /system/bin/sh "$R/radio.sh" "$@"
 fi
@@ -33,6 +51,15 @@ exec 9>"$STATE/radio.lock"
 
 bounded() { "$BB" timeout -s TERM -k 2 25 "$@" 9>&-; }
 check() { echo "$1  $2" | sha256sum -c -; }
+# Restore must stay possible even if compat/ was removed; enter is already
+# blocked by kernel_ok=0 in that case.
+firmware_check() {
+ if type compat_firmware_ok >/dev/null 2>&1; then
+  compat_firmware_ok "$COMPAT" "$AMSS"
+ else
+  return 0
+ fi
+}
 
 setstate() {
  echo "$1" > "$STATE/status"
@@ -40,7 +67,7 @@ setstate() {
  echo "RADIO_STATE=$1"
  case "$1" in
   ENTERING|XOS_READY) setprop sys.xos.exclusive 1 ;;
-  STOCK_RESTORED|IDLE_READY) setprop sys.xos.exclusive 0 ;;
+  STOCK_RESTORED|IDLE_READY|UNSUPPORTED_KERNEL) setprop sys.xos.exclusive 0 ;;
  esac
 }
 
@@ -80,7 +107,7 @@ wait_wifi() {
  return 1
 }
 
-stock_environment() {
+stock_clean() {
  test ! -e "$NATIVE/saved.env"
  test ! -e /sys/module/wonder
  test ! -e /sys/module/houji_wonder_bridge
@@ -88,7 +115,11 @@ stock_environment() {
  test ! -e /sys/class/net/wondertap0
  test ! -e /sys/class/net/owly0
  test ! -e /sys/class/net/"$IFACE"
- check "$ORIG" "$AMSS"
+}
+
+stock_environment() {
+ stock_clean
+ firmware_check
 }
 
 stock_files() {
@@ -99,6 +130,11 @@ stock_files() {
 boot_id() { cat /proc/sys/kernel/random/boot_id; }
 
 load_idle() {
+ if test "$kernel_ok" != 1; then
+  setstate UNSUPPORTED_KERNEL
+  echo "KERNEL_SET_UNSUPPORTED: kernel=$(uname -r) set=${kernel_id:-none}" >&2
+  return 0
+ fi
  test ! -e "$STATE/saved.env"
  if test "$(cat "$STATE/idle.boot" 2>/dev/null || true)" = "$(boot_id)" &&
     test -d /sys/module/houji_wonder_bridge &&
@@ -304,6 +340,10 @@ capture_session_stats() {
 
 restore() {
  if test ! -e "$STATE/saved.env"; then
+  if test "$kernel_ok" != 1; then
+   setstate STOCK_RESTORED
+   return 0
+  fi
   unload_idle
   stock_files
   setstate STOCK_RESTORED
@@ -312,7 +352,10 @@ restore() {
  . "$STATE/saved.env"
  setstate RESTORING
  if test "${saved_boot:-}" != "$(cat /proc/sys/kernel/random/boot_id)"; then
-  stock_environment
+  stock_clean
+  if ! firmware_check; then
+   echo "WARN: unrecognized stock amss20.bin; restoring without firmware hash gate" >&2
+  fi
   if test ! -e "$W"; then bounded insmod "$STOCK"; fi
   stock_files
   clean_routes
@@ -346,7 +389,9 @@ restore() {
   check "$CANDIDATE" "$AMSS"
   umount "$AMSS"
  fi
- check "$ORIG" "$AMSS"
+ if ! firmware_check; then
+  echo "WARN: unrecognized stock amss20.bin; skipping firmware hash gate during restore" >&2
+ fi
  if test ! -e "$W"; then bounded insmod "$STOCK"; fi
  stock_files
  restore_stock_settings
@@ -383,6 +428,11 @@ start_xos() {
 }
 
 enter() {
+ if test "$kernel_ok" != 1; then
+  echo "KERNEL_SET_UNSUPPORTED: kernel=$(uname -r) set=${kernel_id:-none}" >&2
+  setstate UNSUPPORTED_KERNEL
+  return 3
+ fi
  if test -e "$STATE/saved.env"; then
   if test -e "$W/parameters/pt_exclusive" && grep -qx Y "$W/parameters/pt_exclusive" && \
      grep -q 'phase=3 error=0 closing=0' "$W/parameters/pt_activate" 2>/dev/null; then
@@ -407,8 +457,8 @@ enter() {
  for artifact in qca_cld3_kiwi_v2.ko radio/houji_wonder_bridge.ko radio/wonder.ko owly-xosd wonder-init; do
   awk -v path="$artifact" '$2 == path && length($1) == 64 { found=1 } END { exit !found }' installation.sha256
  done
- grep -qF 'Linux version 6.6.118-android15-8-g0908354dac1b-ab16143355-4k' /proc/version
- check af0297242e836badb3b2fb1aedb20adb2f7ff187bd9ce43a72a11ae7a29eb9d2 "$STOCK"
+ compat_kernel_set_ok "$COMPAT" "$kernel_id" "$R"
+ compat_kernel_stock_ok "$COMPAT" "$kernel_id" "$STOCK"
 
  unload_idle
  snapshot

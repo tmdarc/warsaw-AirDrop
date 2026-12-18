@@ -25,6 +25,18 @@ if ! KSU=true BOOTMODE=true verify_package "$moddir" >"$root/state/boot-guard.lo
  exit 1
 fi
 cat "$root/state/boot-guard.log"
+if grep -q '^COMPATIBILITY_WARN$' "$root/state/boot-guard.log"; then
+ reason=$(grep '^WARN:' "$root/state/boot-guard.log" | head -n 1)
+ test -n "$reason" || reason='kernel or app build is not covered by compat/'
+ echo "$reason" > "$root/state/compat-warn"
+ if ! grep -qxF "$reason" "$root/state/compat-warn-notified" 2>/dev/null; then
+  cmd notification post -t 'K90 AirDrop: limited compatibility mode' k90_airdrop_compat \
+   "$reason. Normal Wi-Fi is unaffected; the AirDrop backend stays inactive." >/dev/null 2>&1 || true
+  echo "$reason" > "$root/state/compat-warn-notified"
+ fi
+else
+ rm -f "$root/state/compat-warn" "$root/state/compat-warn-notified"
+fi
 boot_id=$(cat /proc/sys/kernel/random/boot_id)
 manifest=$(sha256sum "$moddir/files.sha256" | awk '{print $1}')
 printf '%s:%s\n' "$boot_id" "$manifest" > "$root/state/boot-approved"

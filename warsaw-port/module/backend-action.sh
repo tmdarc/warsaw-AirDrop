@@ -4,8 +4,7 @@ moddir=${0%/*}
 root=/data/adb/warsaw-xos
 bb=/data/adb/ksu/bin/busybox
 test "$(getprop ro.product.device)" = warsaw
-test "$(getprop ro.build.version.incremental)" = OS4.0.11.0.XHPCNXM
-grep -qF 'Linux version 6.6.118-android15-8-g0908354dac1b-ab16143355-4k' /proc/version
+test -f "$moddir/compat/kernels/index.conf"
 operation=${1:-start}
 case "$operation" in start|stop) ;; *) echo ERROR=INVALID_OPERATION; exit 2 ;; esac
 umask 077
@@ -43,6 +42,10 @@ for f in radio.sh xos-bridge.zip owly-xosd wonder-init qca_cld3_kiwi_v2.ko firmw
  cp "$moddir/payload/$f" "$root/$f"
 done
 chmod 700 "$root/radio.sh" "$root/owly-xosd" "$root/wonder-init"
+rm -rf "$root/compat"
+cp -R "$moddir/compat" "$root/compat"
+chmod 700 "$root/compat" "$root/compat/kernels"
+chmod 600 "$root/compat"/*.conf "$root/compat"/kernels/*.conf "$root/compat/lib.sh"
 rm -f "$root/state/stop-supervisor"
 # Binder shellCommand passes stdin/stdout/stderr to system services. A log
 # labelled adb_data_file cannot be received there under SELinux Enforcing.

@@ -1,6 +1,6 @@
 id=warsaw_airdrop
 name=K90U AirDrop (warsaw)
-version=0.3.7-warsaw1
-versionCode=13
+version=0.4.0-warsaw1
+versionCode=14
 author=warsaw port (based on RyanChanUnknown/annibale-AirDrop)
-description=仅 REDMI K90 Ultra (warsaw) OS4.0.11.0.XHPCNXM。原生会话自动切换后端，集成 LSPosed APK 与接收页快捷磁贴；开机严格校验。
+description=REDMI K90 Ultra (warsaw)。按内核指纹匹配驱动：未收录的 HyperOS/内核仍可安装，但 AirDrop 后端保持不激活，普通 Wi-Fi 不受影响。

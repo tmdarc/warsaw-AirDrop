@@ -55,7 +55,16 @@ test "$(getenforce)" = Enforcing
 echo "STEP_OK $stage"
 step sepolicy_check_allow "$ksud" sepolicy check "allow $rule"
 step sepolicy_check_deny "$ksud" sepolicy check "deny $rule"
-step radio_idle sh "$radio" idle
+if sh "$radio" kernel; then
+ rm -f "$state/compat-mode"
+ step radio_idle sh "$radio" idle
+else
+ echo "STEP_SKIP radio_idle reason=kernel_unsupported"
+ echo "kernel_unsupported" > "$state/compat-mode"
+ mkdir -p "$root/native"
+ echo UNSUPPORTED_KERNEL > "$state/status"
+ echo UNSUPPORTED_KERNEL > "$root/native/status"
+fi
 stage=bridge_registration
 echo "STEP_BEGIN $stage"
 CLASSPATH="$root/xos-bridge.zip" XOS_RADIO_SCRIPT="$moddir/bridge-radio.sh" app_process /system/bin XosBridge "$uid" &

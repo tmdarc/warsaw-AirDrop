@@ -1,77 +1,141 @@
 # K90U (warsaw) AirDrop 测试包说明
 
-这个包是以 `RyanChanUnknown/annibale-AirDrop` v0.3.6 为基线、针对 REDMI K90 Ultra（warsaw / M332BF / OS4.0.11.0.XHPCNXM）改写的测试版。
+这个包以 `RyanChanUnknown/annibale-AirDrop` v0.3.6 为基线，针对 REDMI K90
+Ultra（warsaw / M332BF）移植。v0.4.0 起安装器和开机 Guard 改为按内核指纹
+匹配驱动：**未收录的 HyperOS / 内核也能安装，但 AirDrop 后端保持不激活，
+普通 Wi-Fi 不受影响。**
+
+## 版本与状态
+
+| 项目 | 状态 |
+|---|---|
+| OS4.0.8.0.XHPCNXM | 实机验证：双向传输、开机自启、Wi-Fi 恢复 |
+| OS4.0.11.0.XHPCNXM | 安装预检 `COMPATIBILITY_PASS`，AirDrop 实机传输待验证 |
+| v0.4.0 通用兼容层 | 本地静态验证通过，**尚未实机刷入** |
+| iPhone ↔ K90U 双向 | 未验证 |
+
+> v0.4.0 的内核驱动二进制与 v0.3.7 相同，只改了安装/开机/状态机逻辑。
 
 ## 包里有什么
 
-- 原版小米互传的 AirDrop 后端（KernelSU 模块）
-- annibale 预编译的 `qca_cld3_kiwi_v2.ko`、`wonder.ko`、`houji_wonder_bridge.ko`
+- 小米互传的 AirDrop 后端（KernelSU 模块）
+- 预编译的 `qca_cld3_kiwi_v2.ko`、`wonder.ko`、`houji_wonder_bridge.ko`
 - `owly-xosd`、`wonder-init`、XosBridge
 - LSPosed 兼容 APK（`org.annibale.xoscompat`，包名保持不变）
+- `module/compat/`：设备、内核、MIShare、原厂固件白名单
 
-## 已验证
+公开包**不含**三星 S24 Ultra EZIF 固件，需要单独准备。
 
-### OS4.0.11.0（2026-12-15）
+## 兼容策略
 
-- 安装预检 `COMPATIBILITY_PASS`（机型、系统、内核、MIShare、原厂哈希、
-  Vector/Zygisk、payload 完整性）；
-- 设备 `/proc/config.gz` 与构建用 `.config` 一致，驱动 vermagic 匹配；
-- AirDrop 实机传输待验证。
+硬性条件只有设备和 root 环境：
 
-### OS4.0.8.0（2026-11-21）
+```text
+warsaw / M332BF / SM8750 / sun / qcom / arm64
+Android SDK >= 37
+KernelSU/SukiSU + Vector 或 LSPosed + Zygisk
+```
 
-- Mac → K90U：20 MB 文件完整接收，SHA-256 与 Mac 端一致；
-- K90U → Mac：发送成功；
-- 通过 KernelSU 正式刷入并重启，开机自启后无需手工操作即可传输；
-- 退出 AirDrop 页面后原厂 Wi-Fi 自动恢复；
-- `wire_506_passthru_ampdu=1` 固件能力位实测可用。
+其余版本信息放在 `module/compat/`：
 
-> K90U 的 OS4.0.x 会在会话结束后把互传的 `AirDropShareTrampolineActivity` 置为 disabled；
-> 模块的 supervisor 和“动作”按钮会定期重新 `pm enable`，不需要手动处理。
+```text
+device.conf                          设备硬性指纹
+app.conf                             MIShare 已知 APK 哈希
+firmware.conf                        原厂 amss20 已知哈希
+kernels/index.conf + kernels/<id>.conf  内核驱动集
+```
+
+行为：
+
+| 情况 | 安装 | AirDrop 后端 | 普通 Wi-Fi |
+|---|---|---|---|
+| 全部已知 | 通过 | 激活 | 正常 |
+| 内核未收录，或 stock qca / 固件不匹配 | 成功（WARN） | 不激活 | 不受影响 |
+| MIShare 未收录 | 成功（WARN） | 内核匹配时仍尝试 | 不受影响 |
+| 设备/SoC/SDK/root 框架不符 | `INSTALL_REJECTED` 中止 | — | — |
+
+已收录：
+
+```text
+内核      6.6.118-android15-8-g0908354dac1b-ab16143355-4k
+OS4.0.11  stock qca af029724… / MIShare 5.5.1_20261126_2148
+OS4.0.8   stock qca 8c9a5142… / MIShare 5.5.0_20261029_1004
+固件      3044b0b5…
+```
+
+OS4.0.8 与 OS4.0.11 的 stock qca 与自编驱动共有 555 个导入符号 CRC 完全一致，
+所以共用同一套驱动。
 
 ## 测试前必须准备
 
-1. **KernelSU / SukiSU** 已安装并正常工作
-2. **Vector 或 LSPosed** 任一已安装并运行，Zygisk 已启用（模块会检查 `vectord` 或 `lspd`）
-3. **小米互传 5.5.1_20261126_2148**（K90U 自带版本，哈希已匹配）
-4. **三星 S24 Ultra EZIF 固件**（必须，否则安装会拒绝）：
+1. **KernelSU / SukiSU** 已安装并正常工作；
+2. **Vector 或 LSPosed** 任一已安装并运行，Zygisk 已启用；
+3. **小米互传**：`5.5.1_20261126_2148` 或 `5.5.0_20261029_1004`；
+4. **三星 S24 Ultra EZIF 固件**（必须，否则安装会中止）：
    - 文件：`s24u-amss20.bin`
    - SHA-256：`37d409044902fb5e4eb47aff5c543adb0dfd6a56e4e38ff723feb823bc8b522f`
-   - 放到手机 `/sdcard/Download/s24u-amss20.bin`
-   - 没有的话，在电脑上运行 annibale 仓库的 `python firmware/get_amss20.py --push` 自动获取并推送
+   - 放到 `/sdcard/Download/s24u-amss20.bin`
+   - 也可在电脑上运行 annibale 仓库的 `python firmware/get_amss20.py --push`
 
 ## 安装
 
-1. 退出“与 Apple 设备互传”页面，等普通 Wi-Fi 恢复
-2. 在 KernelSU 管理器里刷入 `warsaw-AirDrop-KernelSU-v0.3.7-warsaw1.zip`
-3. 安装器会校验机型、系统、内核、固件、APK 哈希；任何一项不符会直接中止
-4. 安装成功后重启
-5. 在 Vector / LSPosed 中启用“K90 AirDrop”（作用域只选“小米互传”）
-6. 控制中心添加“接收 Apple 文件”磁贴（模块会自动尝试添加）
+1. 退出“与 Apple 设备互传”页面，等普通 Wi-Fi 恢复；
+2. 在 KernelSU 管理器刷入
+   `warsaw-AirDrop-KernelSU-v0.4.0-warsaw1.zip`；
+3. 安装器会硬校验设备/SoC/SDK/root 框架；版本类不匹配只输出 `WARN:`，
+   不再直接中止；
+4. 安装成功后重启；
+5. 在 Vector / LSPosed 中启用“K90 AirDrop”（作用域只选“小米互传”）；
+6. 控制中心添加“接收 Apple 文件”磁贴（模块会自动尝试添加）。
 
-## 测试项
+旧版 v0.3.7 可保留作为回退包。
 
-- 文件管理/相册 → 分享 → “与 Apple 设备互传”，看能否发现 iPhone/Mac
-- iPhone AirDrop → K90U，看接收页是否弹出并成功保存
-- 发送 1 个小文件、1 张大图，核对文件完整性
-- 退出后等待 Wi-Fi 自动恢复，确认普通上网正常
+## 验证与状态
+
+```sh
+adb shell su -c 'cat /data/adb/warsaw-xos/state/status'
+adb shell su -c 'cat /data/adb/warsaw-xos/state/compat-warn'
+adb shell su -c 'cat /data/adb/warsaw-xos/state/boot-guard.log'
+adb shell su -c 'service check com.domestic.xoscomm.IDomesticXOsComm/default'
+```
+
+状态含义：
+
+| 状态 | 含义 | 普通 Wi-Fi |
+|---|---|---|
+| `UNSUPPORTED_KERNEL` | 有限模式，驱动集不匹配 | 正常，完全不碰 |
+| `IDLE_READY` | 后端就绪，bridge/wonder 已加载 | 正常可用 |
+| `XOS_READY` | AirDrop 会话中，射频独占 | 会断开，设计行为 |
+| `RESTORING` → `STOCK_RESTORED` | 退出会话，恢复原厂驱动 | 自动回来 |
+| `RESTORE_FAILED` | 恢复失败，需要手动处理 | 可能异常 |
+
+有限模式下 `sys.xos.exclusive` 保持 0，`radio.sh enter` 返回
+`KERNEL_SET_UNSUPPORTED`，不会切换射频。
 
 ## 失败时怎么恢复
 
-1. **Wi-Fi 异常**：结束 AirDrop 页面，等待 `radio.sh` 自动恢复；或重启手机
-2. **无法开机/卡开机动画**：进入 KernelSU 管理器禁用 `warsaw_airdrop` 模块，或删除 `/data/adb/modules/warsaw_airdrop` 后重启
-3. **安装被拒绝**：把安装器输出发我，特别是 `INSTALL_REJECTED:` 后面的字段
+1. **Wi-Fi 异常**：结束 AirDrop 页面，等待自动恢复；或
+   `adb shell su -c 'sh /data/adb/warsaw-xos/radio.sh restore'`；
+2. **重启后无限模式**：看 `state/compat-warn`，说明当前内核没有驱动集，
+   普通 Wi-Fi 仍可用；
+3. **无法开机/卡开机动画**：KernelSU 安全模式（开机按住音量下）禁用
+   `warsaw_airdrop`，或删除 `/data/adb/modules/warsaw_airdrop` 后重启；
+4. **安装被拒绝**：把 `INSTALL_REJECTED:` 后面的字段发出来。
 
 ## 已知风险（务必看）
 
-- 这是 **测试包**，不是 annibale 官方发布。K90U 的 WLAN 基线、2x2 DBS 策略表与 K90 不同，预编译 qca 模块可能在 K90U 上出现 Wi-Fi 异常或无法加载。
-- 安装器会替换运行中的 WLAN 驱动（失败会自动尝试恢复原厂），请不要在需要稳定网络的场景下测试。
-- 安装器对 `/proc/version` 只校验内核前缀（K90U 与 annibale 内核 build ID 相同），不再校验完整哈希；原厂 qca 模块哈希使用 K90U 实测值。
-- LSPosed / Zygisk 版本不匹配只会警告，不阻止安装。
+- 这是**测试包**，不是 annibale 官方发布；
+- 内核不匹配时模块不会加载自定义驱动，但强行去掉 `compat/kernels`
+  的 stock qca 校验可能导致整机复位；
+- 安装器会替换运行中的 WLAN 驱动（失败会自动尝试恢复原厂），请不要在
+  需要稳定网络的场景下测试；
+- 未收录版本属于“可安装、不可激活”，不是“已验证可用”；
+- 公开包不含固件；含固件包仅限本地测试，不要公开分发。
 
 ## 出问题请提供
 
-- 安装器完整输出
-- `adb shell su -c 'dmesg | tail -100'`
-- `adb shell su -c 'ls -l /data/adb/warsaw-xos/state && cat /data/adb/warsaw-xos/state/*'`
-- `adb shell su -c 'logcat -d | grep -iE "xos|airdrop|wonder"'`
+- 安装器完整输出；
+- `adb shell su -c 'cat /data/adb/warsaw-xos/state/boot-guard.log'`；
+- `adb shell su -c 'ls -l /data/adb/warsaw-xos/state && cat /data/adb/warsaw-xos/state/*'`；
+- `adb shell su -c 'dmesg | tail -100'`；
+- `adb shell su -c 'logcat -d | grep -iE "xos|airdrop|wonder"'`。
