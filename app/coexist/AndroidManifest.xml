@@ -1,0 +1,9 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="org.annibale.xoscoexist" android:versionCode="1" android:versionName="1.0">
+  <uses-sdk android:minSdkVersion="33" android:targetSdkVersion="36" />
+  <application android:label="K90 AirDrop 共存 Hook" android:allowBackup="false">
+    <meta-data android:name="xposedmodule" android:value="true" />
+    <meta-data android:name="xposeddescription" android:value="AirDrop 与 Wi-Fi 共存：阻止小米互传在共存模式下断开 Wi-Fi" />
+    <meta-data android:name="xposedminversion" android:value="93" />
+    <meta-data android:name="xposedscope" android:resource="@array/xposed_scope" />
+  </application>
+</manifest>

@@ -79,7 +79,7 @@ else
 fi
 stage=bridge_registration
 echo "STEP_BEGIN $stage"
-CLASSPATH="$root/xos-bridge.zip" XOS_RADIO_SCRIPT="$moddir/bridge-radio.sh" app_process /system/bin XosBridge "$uid" &
+CLASSPATH="$root/xos-bridge.zip" XOS_RADIO_SCRIPT="$moddir/bridge-radio.sh" XOS_IDLE_GRACE_SEC=5 app_process /system/bin XosBridge "$uid" &
 bridge=$!
 for i in $(seq 1 20); do
  if service check com.domestic.xoscomm.IDomesticXOsComm/default | grep -q ': found$'; then break; fi

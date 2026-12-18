@@ -59,6 +59,13 @@ firmware_check() {
   return 0
  fi
 }
+coexist_enabled() {
+ _coexist_value=$(tr -d '\r\n ' < "$R/coexist.mode" 2>/dev/null || true)
+ case "$_coexist_value" in on|1|true|yes) return 0 ;; *) return 1 ;; esac
+}
+sync_coexist_prop() {
+ if coexist_enabled; then setprop sys.xos.coexist 1; else setprop sys.xos.coexist 0; fi
+}
 
 setstate() {
  echo "$1" > "$STATE/status"
@@ -129,6 +136,7 @@ stock_files() {
 boot_id() { cat /proc/sys/kernel/random/boot_id; }
 
 load_idle() {
+ sync_coexist_prop
  if test "$kernel_ok" != 1; then
   setstate UNSUPPORTED_KERNEL
   echo "KERNEL_SET_UNSUPPORTED: kernel=$(uname -r) set=${kernel_id:-none}" >&2
@@ -311,9 +319,29 @@ snapshot() {
   }
   END { exit !allowed }
  ' "$STATE/stock-reg.txt"
+ coexist=0
+ coex_5g=0
+ sta_freq=0
+ if coexist_enabled && test "$wifi" = 1; then
+  sta_freq=$(iw dev wlan0 link 2>/dev/null | sed -n 's/^[[:space:]]*freq:[[:space:]]*\([0-9][0-9]*\).*/\1/p' | head -n 1 || true)
+  case "$sta_freq" in ''|*[!0-9]*) sta_freq=0 ;; esac
+  if test "$sta_freq" -ge 2412 && test "$sta_freq" -le 2472; then
+   coexist=1
+   coex_5g=0
+  elif { test "$sta_freq" -ge 5180 && test "$sta_freq" -le 5240; } || \
+       { test "$sta_freq" -ge 5745 && test "$sta_freq" -le 5825; }; then
+   coexist=1
+   coex_5g=1
+  fi
+  if test "$coexist" = 1; then
+   echo "COEXIST_PLAN sta_freq=$sta_freq coex_5g=$coex_5g"
+  else
+   echo "COEXIST_FALLBACK sta_freq=$sta_freq reason=unsupported_or_not_connected"
+  fi
+ fi
  umask 077
- printf 'saved_wifi=%s\nsaved_scan=%s\nsaved_cnd=%s\nsaved_hal=%s\nsaved_pci=%s\nsaved_boot=%s\n' \
-  "$wifi" "$scan" "$cnd" "$hal" "$pci" "$(cat /proc/sys/kernel/random/boot_id)" > "$STATE/snapshot.tmp"
+ printf 'saved_wifi=%s\nsaved_scan=%s\nsaved_cnd=%s\nsaved_hal=%s\nsaved_pci=%s\nsaved_boot=%s\nsaved_coexist=%s\nsaved_coex_5g=%s\nsaved_sta_freq=%s\n' \
+  "$wifi" "$scan" "$cnd" "$hal" "$pci" "$(cat /proc/sys/kernel/random/boot_id)" "$coexist" "$coex_5g" "$sta_freq" > "$STATE/snapshot.tmp"
  mv "$STATE/snapshot.tmp" "$STATE/saved.env"
  echo "REGULATORY_COUNTRY=$country WIDTH80_ALLOWED=yes"
 }
@@ -338,6 +366,7 @@ capture_session_stats() {
 }
 
 restore() {
+ sync_coexist_prop
  if test ! -e "$STATE/saved.env"; then
   if test "$kernel_ok" != 1; then
    setstate STOCK_RESTORED
@@ -378,6 +407,23 @@ restore() {
   grep -qx 'armed=0 releasing=0 released=1 result=0' /sys/module/houji_wonder_bridge/parameters/pt_release
   if test -e "$W"; then
    grep -qE '^exclusive=[01] published=0 pinned=0 sealed=1$' "$W/parameters/pt_activate"
+   if test "${saved_coexist:-0}" = 1; then
+    echo COEXIST_TEARDOWN
+    cmd wifi set-scan-always-available disabled >/dev/null 2>&1 || true
+    cmd wifi set-wifi-enabled disabled >/dev/null 2>&1 || true
+    for i in $(seq 1 16); do
+     if cmd wifi status 2>/dev/null | grep -q 'Wifi is disabled'; then break; fi
+     sleep 0.5
+    done
+    stop vendor.cnd
+    stop vendor.wifi_hal_legacy
+    for i in $(seq 1 12); do
+     if test "$(getprop init.svc.vendor.cnd):$(getprop init.svc.vendor.wifi_hal_legacy)" = stopped:stopped && test "$(cat "$W/refcnt")" = 0; then break; fi
+     stop vendor.wifi_hal_legacy
+     sleep 1
+    done
+    test "$(getprop init.svc.vendor.cnd):$(getprop init.svc.vendor.wifi_hal_legacy)" = stopped:stopped
+   fi
    test "$(cat "$W/refcnt")" = 0
    test -z "$(ls -A "$W/holders")"
    bounded rmmod qca_cld3_kiwi_v2
@@ -427,13 +473,15 @@ start_xos() {
 }
 
 enter() {
+ sync_coexist_prop
  if test "$kernel_ok" != 1; then
   echo "KERNEL_SET_UNSUPPORTED: kernel=$(uname -r) set=${kernel_id:-none}" >&2
   setstate UNSUPPORTED_KERNEL
   return 3
  fi
  if test -e "$STATE/saved.env"; then
-  if test -e "$W/parameters/pt_exclusive" && grep -qx Y "$W/parameters/pt_exclusive" && \
+  if test -e "$W/parameters/pt_exclusive" && \
+     { grep -qx Y "$W/parameters/pt_exclusive" || grep -qx Y "$W/parameters/pt_sta_coexist"; } && \
      grep -q 'phase=3 error=0 closing=0' "$W/parameters/pt_activate" 2>/dev/null; then
    if runner_alive && \
       ip link show dev "$IFACE" 2>/dev/null | grep -q 'UP' && \
@@ -465,6 +513,7 @@ enter() {
 
  unload_idle
  snapshot
+ . "$STATE/saved.env"
  trap 'rc=$?; trap - EXIT; if test "$rc" != 0; then echo "ENTER_FAILED=$rc"; restore || setstate RESTORE_FAILED; fi; exit "$rc"' EXIT
  setstate ENTERING
  amss_ok=0
@@ -504,10 +553,17 @@ enter() {
  "$BB" mount -i -o remount,bind,ro,nosuid,relatime "$RADIO/amss20.bin" "$AMSS"
  insmod "$RADIO/houji_wonder_bridge.ko"
  echo on > "$PCI"
+ if test "$saved_coexist" = 1; then
+  pt_exclusive_param=0
+  pt_sta_coexist_param=1
+ else
+  pt_exclusive_param=1
+  pt_sta_coexist_param=0
+ fi
  bounded insmod "$R/qca_cld3_kiwi_v2.ko" \
   country_code="$country" \
-  pt_exclusive=1 \
-  pt_sta_coexist=0 \
+  pt_exclusive="$pt_exclusive_param" \
+  pt_sta_coexist="$pt_sta_coexist_param" \
   pt_zero_serial=1 \
   pt_rx_metadata=1 \
   pt_vht80=1 \
@@ -529,31 +585,81 @@ enter() {
   pt_fw_addba=0 \
   pt_rx_msdu_buf=1 \
   pt_rx_ezif_marked=1 \
-  pt_coex_5g_override=0
+  pt_coex_5g_override="$saved_coex_5g"
  test "$(cat "$W/parameters/pt_vht80")" = Y
  test "$(cat "$W/parameters/pt_vht80_2ss")" = Y
  test "$(cat "$W/parameters/pt_rx_capacity_4224")" = Y
- test "$(cat "$W/parameters/pt_sta_coexist")" = N
+ if test "$saved_coexist" = 1; then
+  test "$(cat "$W/parameters/pt_sta_coexist")" = Y
+ else
+  test "$(cat "$W/parameters/pt_sta_coexist")" = N
+ fi
+ if test "$saved_coex_5g" = 1; then expected_5g=Y; else expected_5g=N; fi
+ test "$(cat "$W/parameters/pt_coex_5g_override")" = "$expected_5g"
  test "$(cat "$W/parameters/pt_remote_multi")" = Y
  test "$(cat "$W/parameters/pt_remote_rx_window")" = 256
  test "$(cat "$W/parameters/pt_tx_ampdu")" = Y
  test "$(cat "$W/parameters/pt_rx_msdu_buf")" = Y
  test "$(cat "$W/parameters/pt_rx_ezif_marked")" = Y
  echo on > "$PCI"
- activated=0
- for i in $(seq 1 100); do
-  if grep -q '^ready=1 ' "$W/parameters/pt_fw_caps" 2>/dev/null && \
-     sh -c 'echo 1 > /sys/module/qca_cld3_kiwi_v2/parameters/pt_activate' 2>/dev/null && \
-     grep -q 'published=1' "$W/parameters/pt_activate" 2>/dev/null; then
-   activated=1
-   break
+ if test "$saved_coexist" = 1; then
+  restore_service vendor.cnd "$saved_cnd"
+  restore_service vendor.wifi_hal_legacy "$saved_hal"
+  for i in $(seq 1 16); do
+   if test -e /sys/class/net/wlan0; then break; fi
+   sleep 0.5
+  done
+  test -e /sys/class/net/wlan0
+  cmd wifi set-scan-always-available disabled >/dev/null 2>&1 || true
+  cmd wifi set-wifi-enabled enabled >/dev/null 2>&1 || true
+  wait_wifi
+  network_ready=0
+  for network_try in $(seq 1 30); do
+   if ip -4 addr show dev wlan0 | grep -q 'inet ' && ip -4 route show table all dev wlan0 | grep -q '^default '; then
+    network_ready=1
+    break
+   fi
+   sleep 1
+  done
+  {
+   echo '=== CMD_WIFI_STATUS_BEFORE_PT ==='
+   cmd wifi status 2>&1 || true
+   echo '=== IW_WLAN0_LINK_BEFORE_PT ==='
+   iw dev wlan0 link 2>&1 || true
+   echo '=== IP_ADDR_WLAN0_BEFORE_PT ==='
+   ip -4 addr show dev wlan0 2>&1 || true
+   echo '=== IP_ROUTE_WLAN0_BEFORE_PT ==='
+   ip -4 route show dev wlan0 2>&1 || true
+  } > "$STATE/coexist-wlan0-before.txt"
+  test "$network_ready" = 1
+  grep -q 'Connected to ' "$STATE/coexist-wlan0-before.txt"
+  echo COEXIST_WLAN0_CONNECTED=1
+  pt_ok=0
+  for i in $(seq 1 10); do
+   if bounded sh -c 'echo 1 > /sys/module/qca_cld3_kiwi_v2/parameters/pt_activate' 2>/dev/null; then
+    pt_ok=1
+    break
+   fi
+   sleep 1
+  done
+  test "$pt_ok" = 1
+ else
+  activated=0
+  for i in $(seq 1 100); do
+   if grep -q '^ready=1 ' "$W/parameters/pt_fw_caps" 2>/dev/null && \
+      sh -c 'echo 1 > /sys/module/qca_cld3_kiwi_v2/parameters/pt_activate' 2>/dev/null && \
+      grep -q 'published=1' "$W/parameters/pt_activate" 2>/dev/null; then
+    activated=1
+    break
+   fi
+   sleep 0.05
+  done
+  if test "$activated" != 1; then
+   echo on > "$PCI"
+   bounded sh -c 'echo 1 > /sys/module/qca_cld3_kiwi_v2/parameters/pt_activate'
   fi
-  sleep 0.05
- done
- if test "$activated" != 1; then
-  echo on > "$PCI"
-  bounded sh -c 'echo 1 > /sys/module/qca_cld3_kiwi_v2/parameters/pt_activate'
  fi
+ cat "$W/parameters/pt_fw_caps" > "$STATE/fw-caps.txt"
  insmod "$RADIO/wonder.ko" synthetic_provider=1
  phy=$(iw phy | awk '$0 == "Wiphy wonder" { found=1; next } found && $1 == "wiphy" && $2 == "index:" { print $3; exit }')
  case "$phy" in ''|*[!0-9]*) return 1 ;; esac
@@ -567,6 +673,18 @@ enter() {
  iw dev wonder0 info | grep -q 'channel 149 (5745 MHz)'
  grep -q 'phase=3 error=0 closing=0 handle=1 freq=5745 ' "$W/parameters/pt_activate"
  grep -q 'wire_506_passthru_ampdu=1' "$W/parameters/pt_fw_caps"
+ if test "$saved_coexist" = 1; then
+  {
+   echo '=== CMD_WIFI_STATUS_DURING_WONDER ==='
+   cmd wifi status 2>&1 || true
+   echo '=== IW_WLAN0_LINK_DURING_WONDER ==='
+   iw dev wlan0 link 2>&1 || true
+   echo '=== IW_WONDER0_INFO ==='
+   iw dev wonder0 info 2>&1 || true
+  } > "$STATE/coexist-wlan0-during.txt"
+  grep -q 'Connected to ' "$STATE/coexist-wlan0-during.txt"
+  echo COEXIST_WLAN0_CONNECTED_DURING_WONDER=1
+ fi
  start_xos
  trap - EXIT
 }

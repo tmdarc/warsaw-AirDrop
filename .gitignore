@@ -33,3 +33,4 @@ driver/houji-support/**/*.mod.c
 
 # local agent handoff note
 AGENTS.md
+/app/coexist/build/

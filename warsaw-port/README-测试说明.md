@@ -3,7 +3,7 @@
 这个包以 `RyanChanUnknown/annibale-AirDrop` v0.3.6 为基线，针对 REDMI K90
 Ultra（warsaw / M332BF）移植。v0.4.0 起安装器和开机 Guard 改为按内核指纹
 匹配驱动：**未收录的 HyperOS / 内核也能安装，但 AirDrop 后端保持不激活，
-普通 Wi-Fi 不受影响。** v0.4.4 修复了重启后 AirDrop 页打不开/被关闭的问题，
+普通 Wi-Fi 不受影响。** v0.4.5 新增实验性 AirDrop+Wi-Fi 共存开关，并修复重启后 AirDrop 页打不开/被关闭的问题，
 并精简
 驱动/工具调试符号。
 
@@ -13,12 +13,13 @@ Ultra（warsaw / M332BF）移植。v0.4.0 起安装器和开机 Guard 改为按�
 |---|---|
 | OS4.0.8.0.XHPCNXM | 实机验证：双向传输、开机自启、Wi-Fi 恢复 |
 | OS4.0.11.0.XHPCNXM | 安装预检 `COMPATIBILITY_PASS`，AirDrop 实机传输待验证 |
+| v0.4.5 共存实验 | 设备验证：5GHz（Dxx 5180MHz）共存会话 `XOS_READY` 期间 Wi-Fi 保持连接并 ping 通；退出恢复约 12s；未验证 Mac 实际传输与 2.4GHz 共存 |
 | v0.4.4 修复 | 设备验证：干净重启自启、`IDLE_READY`、打开 AirDrop 页 `XOS_READY` 并稳定保持、退出后 Wi-Fi 恢复 |
 | v0.4.3 通用兼容层 | 设备验证：`enter`/重复 `enter`/`leave`、Wi-Fi 恢复、stripped 驱动加载、`IDLE_READY`；AirDrop 传输待验证 |
-| v0.4.1 / v0.4.0 | 已废弃：开机 supervisor / 会话切换问题，请使用 v0.4.4 |
+| v0.4.1 / v0.4.0 | 已废弃：开机 supervisor / 会话切换问题，请使用 v0.4.5 |
 | iPhone ↔ K90U 双向 | 未验证 |
 
-> v0.4.4 的驱动二进制与 v0.3.7 相同（仅去除调试符号），功能逻辑见 CHANGELOG。
+> v0.4.5 的驱动二进制与 v0.3.7 相同（仅去除调试符号），功能逻辑见 CHANGELOG。
 
 ## 包里有什么
 
@@ -85,7 +86,7 @@ OS4.0.8 与 OS4.0.11 的 stock qca 与自编驱动共有 555 个导入符号 CRC
 
 1. 退出“与 Apple 设备互传”页面，等普通 Wi-Fi 恢复；
 2. 在 KernelSU 管理器刷入
-   `warsaw-AirDrop-KernelSU-v0.4.4-warsaw1.zip`；
+   `warsaw-AirDrop-KernelSU-v0.4.5-warsaw1.zip`；
 3. 安装器会硬校验设备/SoC/SDK/root 框架；版本类不匹配只输出 `WARN:`，
    不再直接中止；
 4. 安装成功后重启；
@@ -116,6 +117,16 @@ adb shell su -c 'service check com.domestic.xoscomm.IDomesticXOsComm/default'
 有限模式下 `sys.xos.exclusive` 保持 0，`radio.sh enter` 返回
 `KERNEL_SET_UNSUPPORTED`，不会切换射频。
 
+### 实验性 AirDrop + Wi-Fi 共存（v0.4.5）
+
+模块 WebUI 可开关“实验性：AirDrop 与 Wi-Fi 共存”，或运行
+`sh /data/adb/modules/warsaw_airdrop/coexist.sh on|off|status`（默认 off）。
+开启后进入 AirDrop 会先切自定义驱动并恢复 vendor Wi-Fi 连接，再启动 PT；会话期间
+Wi-Fi 尽量保持在线（支持 2.4GHz / 5180–5240 / 5745–5825 MHz，其他情况回退独占）。
+5GHz 需要 `org.annibale.xoscoexist` Hook 在 Vector/LSPosed 中启用（作用域：小米互传），
+`coexist.sh status` 会显示 `HOOK_STATUS`。退出恢复缓冲已改为 5 秒；独占模式约 9 秒、
+共存模式约 12 秒回到 `IDLE_READY` 并恢复 Wi-Fi。
+
 ## 失败时怎么恢复
 
 1. **Wi-Fi 异常**：结束 AirDrop 页面，等待自动恢复；或
@@ -124,7 +135,7 @@ adb shell su -c 'service check com.domestic.xoscomm.IDomesticXOsComm/default'
    `service check com.domestic.xoscomm.IDomesticXOsComm/default`；若不存在，
    删除 `state/stop-supervisor`、`state/stop-broker` 后运行
    `sh /data/adb/modules/warsaw_airdrop/backend-action.sh start`。
-   v0.4.0/v0.4.1 的启动问题请升级 v0.4.4；
+   v0.4.0/v0.4.1 的启动问题请升级 v0.4.5；
 3. **重启后无限模式**：看 `state/compat-warn`，说明当前内核没有驱动集，
    普通 Wi-Fi 仍可用；
 3. **无法开机/卡开机动画**：KernelSU 安全模式（开机按住音量下）禁用
