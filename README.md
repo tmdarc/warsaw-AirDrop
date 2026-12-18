@@ -3,8 +3,9 @@
 REDMI K90 Ultra（`warsaw` / M332BF）的原生小米互传 AirDrop 后端移植，基于
 [RyanChanUnknown/annibale-AirDrop](https://github.com/RyanChanUnknown/annibale-AirDrop)。
 
-当前版本：**模块 v0.4.7-warsaw1**（KernelSU 模块，公开包不含固件）。
+当前版本：**模块 v0.4.8-warsaw1**（KernelSU 模块，公开包不含固件）。
 
+> v0.4.8 修复关闭/开启共存开关后立即打开 AirDrop 时的 radio 并发与状态竞态，以及切换窗口期页面不触发 XOS 的问题；
 > v0.4.7 修复共存模式重启后 AirDrop 打不开（开机 restore 在 Wi-Fi 服务未就绪时中止，导致 XosBridge 未启动）；
 > v0.4.6 调整实验性 AirDrop+Wi-Fi 共存策略：开启开关时预热共存驱动（仅重连一次 Wi-Fi），
 > AirDrop 打开/退出期间不再断链并保留 PT 会话供下次复用；关闭开关或重启恢复原厂驱动。
@@ -77,7 +78,7 @@ MIShare `5.5.0_20261029_1004`），通过 555 个共同导入符号 CRC 审计�
    `/data/adb/warsaw-xos/state/saved.env`）；
 2. 把 `s24u-amss20.bin` 放到 `/sdcard/Download/`；
 3. 在 KernelSU / SukiSU 管理器刷入 Release 中的
-   `warsaw-AirDrop-KernelSU-v0.4.7-warsaw1.zip`；
+   `warsaw-AirDrop-KernelSU-v0.4.8-warsaw1.zip`；
 4. 重启；
 5. 在 Vector / LSPosed 中启用 `org.annibale.xoscompat`，作用域只选“小米互传”；
 6. 控制中心添加“接收 Apple 文件”磁贴（模块会自动尝试添加）。

@@ -46,7 +46,17 @@ fi
 umask 077
 mkdir -p "$STATE" "$NATIVE"
 exec 9>"$STATE/radio.lock"
-"$BB" flock -n 9 9>&9
+if ! "$BB" flock -n 9 9>&9; then
+ wait_ticks=0
+ while ! "$BB" flock -n 9 9>&9; do
+  wait_ticks=$((wait_ticks + 1))
+  if test "$wait_ticks" -ge 1200; then
+   echo "RADIO_BUSY_TIMEOUT" >&2
+   exit 75
+  fi
+  sleep 0.1
+ done
+fi
 
 bounded() { "$BB" timeout -s TERM -k 2 25 "$@" 9>&-; }
 check() { echo "$1  $2" | sha256sum -c -; }
@@ -85,8 +95,8 @@ setstate() {
  echo "$1" > "$NATIVE/status"
  echo "RADIO_STATE=$1"
  case "$1" in
-  ENTERING|XOS_READY) setprop sys.xos.exclusive 1 ;;
-  STOCK_RESTORED|IDLE_READY|UNSUPPORTED_KERNEL|UNSUPPORTED_FIRMWARE|COEXIST_PREPARING) setprop sys.xos.exclusive 0 ;;
+  ENTERING|XOS_READY|RESTORING|COEXIST_PREPARING) setprop sys.xos.exclusive 1 ;;
+  *) setprop sys.xos.exclusive 0 ;;
  esac
 }
 
@@ -156,12 +166,17 @@ load_idle() {
   return 0
  fi
  if test -e "$STATE/saved.env"; then
-  if coexist_stack_loaded; then
+  if coexist_enabled && coexist_stack_loaded; then
    setstate IDLE_READY
    return 0
   fi
-  echo "LOAD_IDLE_ACTIVE_SESSION" >&2
-  return 1
+  if coexist_stack_loaded; then
+   echo LOAD_IDLE_COEXIST_DISABLED_RESTORE
+   restore || return 1
+  else
+   echo "LOAD_IDLE_ACTIVE_SESSION" >&2
+   return 1
+  fi
  fi
  if coexist_enabled; then
   if coexist_prepare; then
@@ -697,7 +712,7 @@ enter() {
   return 3
  fi
  if test -e "$STATE/saved.env"; then
-  if coexist_stack_loaded; then
+  if coexist_enabled && coexist_stack_loaded; then
    if coexist_pt_live; then
     if runner_alive && \
        ip link show dev "$IFACE" 2>/dev/null | grep -q 'UP' && \
@@ -717,7 +732,8 @@ enter() {
    trap - EXIT
    return 0
   fi
-  if test -e "$W/parameters/pt_exclusive" && \
+  if test "$(saved_field saved_coexist)" != 1 && \
+     test -e "$W/parameters/pt_exclusive" && \
      { grep -qx Y "$W/parameters/pt_exclusive" || grep -qx Y "$W/parameters/pt_sta_coexist"; } && \
      grep -q 'phase=3 error=0 closing=0' "$W/parameters/pt_activate" 2>/dev/null; then
    if runner_alive && \
@@ -935,11 +951,31 @@ leave_session() {
  restore && load_idle
 }
 
+reconcile() {
+ sync_coexist_prop
+ state=$(cat "$STATE/status" 2>/dev/null || echo UNKNOWN)
+ case "$state" in
+  XOS_READY|ENTERING)
+   echo RECONCILE_SESSION_ACTIVE
+   return 0
+   ;;
+ esac
+ if coexist_enabled; then
+  load_idle
+  return $?
+ fi
+ if test -e "$STATE/saved.env"; then
+  restore || return 1
+ fi
+ load_idle
+}
+
 case "${1:-status}" in
  enter) enter ;;
  idle) load_idle ;;
  restore) restore ;;
  leave) leave_session ;;
+ reconcile) reconcile ;;
  status)
   cat "$STATE/status" 2>/dev/null || echo UNKNOWN
   cmd wifi status 2>/dev/null || true ;;

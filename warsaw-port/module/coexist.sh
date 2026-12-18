@@ -3,12 +3,47 @@ set -eu
 moddir=${0%/*}
 R=/data/adb/warsaw-xos
 mode_file=$R/coexist.mode
+BB=""
+for cand in /data/adb/ksu/bin/busybox /data/adb/ap/bin/busybox /data/adb/magisk/busybox; do
+ if test -x "$cand"; then BB="$cand"; break; fi
+done
 
 current_mode() {
  case "$(tr -d '\r\n ' < "$mode_file" 2>/dev/null || true)" in
   on|1|true|yes) echo on ;;
   *) echo off ;;
  esac
+}
+
+lock_toggle() {
+ test -n "$BB"
+ exec 8>"$R/coexist.lock"
+ i=0
+ while ! "$BB" flock -n 8 8>&8; do
+  i=$((i + 1))
+  if test "$i" -ge 600; then
+   echo "TOGGLE_BUSY" >&2
+   exit 75
+  fi
+  sleep 0.1
+ done
+}
+
+radio_run() {
+ rc=0
+ sh "$R/radio.sh" "$@" || rc=$?
+ return "$rc"
+}
+
+coexist_ready() {
+ test -e "$R/state/saved.env" || return 1
+ grep -q '^saved_coexist=1$' "$R/state/saved.env" 2>/dev/null || return 1
+ test -e /sys/module/qca_cld3_kiwi_v2/parameters/pt_sta_coexist || return 1
+ grep -qx Y /sys/module/qca_cld3_kiwi_v2/parameters/pt_sta_coexist || return 1
+ test -e /sys/module/qca_cld3_kiwi_v2/parameters/pt_coex_5g_override || return 1
+ grep -qx Y /sys/module/qca_cld3_kiwi_v2/parameters/pt_coex_5g_override || return 1
+ grep -q ' /vendor/firmware_mnt/image/kiwi/amss20.bin ' /proc/1/mountinfo || return 1
+ return 0
 }
 
 status() {
@@ -37,51 +72,81 @@ status() {
 case "${1:-status}" in
  on)
   umask 077
-  mkdir -p "$R"
+  mkdir -p "$R" "$R/state"
+  lock_toggle
   printf '%s\n' on > "$mode_file.tmp"
   mv "$mode_file.tmp" "$mode_file"
   setprop sys.xos.coexist 1
   echo "COEXIST_MODE=on"
-  if test -e "$R/state/saved.env"; then
-   echo "NOTE_SESSION_ACTIVE=1"
-  else
-   echo "NOTE_SESSION_ACTIVE=0"
-   if test -x "$R/radio.sh"; then
-    if sh "$R/radio.sh" idle >/dev/null 2>&1; then
-     if grep -q '^saved_coexist=1$' "$R/state/saved.env" 2>/dev/null &&
-        test -e /sys/module/qca_cld3_kiwi_v2/parameters/pt_sta_coexist &&
-        grep -qx Y /sys/module/qca_cld3_kiwi_v2/parameters/pt_sta_coexist; then
-      echo "NOTE_PREPARED=1"
-     else
-      echo "NOTE_PREPARED=0"
-     fi
+  state=$(cat "$R/state/status" 2>/dev/null || echo UNKNOWN)
+  case "$state" in
+   XOS_READY|ENTERING)
+    echo "NOTE_SESSION_ACTIVE=1"
+    ;;
+   *)
+    rc=0
+    if test -x "$R/radio.sh"; then
+     radio_run reconcile >/dev/null 2>&1 || rc=$?
     else
-     echo "NOTE_PREPARED=0"
+     rc=1
     fi
-   else
-    echo "NOTE_PREPARED=0"
-   fi
-  fi
+    if test "$rc" = 0 && coexist_ready; then
+     echo "NOTE_SESSION_ACTIVE=0"
+     echo "NOTE_PREPARED=1"
+    else
+     echo "NOTE_SESSION_ACTIVE=0"
+     echo "NOTE_PREPARED=0"
+     if test "$rc" != 0; then
+      echo "NOTE_RADIO_RC=$rc"
+      echo "radio reconcile failed (rc=$rc)" >&2
+     fi
+    fi
+    ;;
+  esac
   ;;
  off)
   umask 077
-  mkdir -p "$R"
+  mkdir -p "$R" "$R/state"
+  lock_toggle
   printf '%s\n' off > "$mode_file.tmp"
   mv "$mode_file.tmp" "$mode_file"
   echo "COEXIST_MODE=off"
   state=$(cat "$R/state/status" 2>/dev/null || echo UNKNOWN)
   case "$state" in
-   XOS_READY|ENTERING|RESTORING)
+   XOS_READY|ENTERING)
+    saved_coex=$(sed -n 's/^saved_coexist=//p' "$R/state/saved.env" 2>/dev/null | head -n 1 || true)
+    if test "$saved_coex" != 1; then
+     setprop sys.xos.coexist 0
+    fi
     echo "NOTE_SESSION_ACTIVE=1"
     ;;
    *)
     setprop sys.xos.coexist 0
-    if test -e "$R/state/saved.env" && test -x "$R/radio.sh"; then
-     sh "$R/radio.sh" restore >/dev/null 2>&1 || true
-     sh "$R/radio.sh" idle >/dev/null 2>&1 || true
+    rc=0
+    if test -x "$R/radio.sh"; then
+     radio_run reconcile >/dev/null 2>&1 || rc=$?
+    else
+     rc=1
     fi
-    echo "NOTE_SESSION_ACTIVE=0"
-    echo "NOTE_STOCK_RESTORED=1"
+    state=$(cat "$R/state/status" 2>/dev/null || echo UNKNOWN)
+    saved_coex=$(sed -n 's/^saved_coexist=//p' "$R/state/saved.env" 2>/dev/null | head -n 1 || true)
+    mounted=0
+    if grep -q ' /vendor/firmware_mnt/image/kiwi/amss20.bin ' /proc/1/mountinfo; then mounted=1; fi
+    state_ok=0
+    case "$state" in IDLE_READY|UNSUPPORTED_KERNEL) state_ok=1 ;; esac
+    if test "$rc" = 0 && test ! -e "$R/state/saved.env" && test "$state_ok" = 1 &&
+       test ! -e /sys/module/qca_cld3_kiwi_v2/parameters/pt_sta_coexist && test "$mounted" = 0; then
+     echo "NOTE_SESSION_ACTIVE=0"
+     echo "NOTE_STOCK_RESTORED=1"
+    elif test "$rc" = 0 && { test "$state" = XOS_READY || test "$state" = ENTERING; } && test "$saved_coex" != 1; then
+     setprop sys.xos.coexist 0
+     echo "NOTE_SESSION_ACTIVE=1"
+    else
+     echo "NOTE_SESSION_ACTIVE=0"
+     echo "NOTE_STOCK_RESTORED=0"
+     echo "radio reconcile failed (rc=$rc state=$state)" >&2
+     exit 1
+    fi
     ;;
   esac
   ;;
