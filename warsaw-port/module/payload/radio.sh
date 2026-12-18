@@ -30,9 +30,8 @@ if test -f "$COMPAT/lib.sh"; then
  case "${1:-status}" in
   status) ;;
   *)
-   if test -n "$kernel_id" && compat_kernel_set_ok "$COMPAT" "$kernel_id" "$R" &&
-      compat_kernel_stock_ok "$COMPAT" "$kernel_id" "$STOCK" &&
-      compat_firmware_ok "$COMPAT" "$AMSS"; then
+   if test -n "$kernel_id" && compat_kernel_stock_ok "$COMPAT" "$kernel_id" "$STOCK" &&
+      compat_kernel_config_ok "$COMPAT" "$kernel_id"; then
     kernel_ok=1
    fi ;;
  esac
@@ -67,7 +66,7 @@ setstate() {
  echo "RADIO_STATE=$1"
  case "$1" in
   ENTERING|XOS_READY) setprop sys.xos.exclusive 1 ;;
-  STOCK_RESTORED|IDLE_READY|UNSUPPORTED_KERNEL) setprop sys.xos.exclusive 0 ;;
+  STOCK_RESTORED|IDLE_READY|UNSUPPORTED_KERNEL|UNSUPPORTED_FIRMWARE) setprop sys.xos.exclusive 0 ;;
  esac
 }
 
@@ -450,6 +449,12 @@ enter() {
   echo "Unhealthy existing xos/owly session; restoring first" >&2
   restore
  fi
+ # Only a new session needs the stock image; a resumed one has EZIF mounted.
+ if ! firmware_check; then
+  echo "FIRMWARE_UNSUPPORTED: stock amss20.bin is not in firmware.conf" >&2
+  setstate UNSUPPORTED_FIRMWARE
+  return 4
+ fi
 
  cd "$R"
  sha256sum -c installation.sha256
@@ -457,8 +462,6 @@ enter() {
  for artifact in qca_cld3_kiwi_v2.ko radio/houji_wonder_bridge.ko radio/wonder.ko owly-xosd wonder-init; do
   awk -v path="$artifact" '$2 == path && length($1) == 64 { found=1 } END { exit !found }' installation.sha256
  done
- compat_kernel_set_ok "$COMPAT" "$kernel_id" "$R"
- compat_kernel_stock_ok "$COMPAT" "$kernel_id" "$STOCK"
 
  unload_idle
  snapshot

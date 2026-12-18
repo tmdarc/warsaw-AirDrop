@@ -88,6 +88,16 @@ compat_kernel_stock_ok() {
  ( . "$1/kernels/$2.conf"; compat_check_any "${stock_qca_sha:-}" "$3" )
 }
 
+# Optional exact kernel /proc/config.gz match (skipped when config_sha is empty).
+compat_kernel_config_ok() {
+ _compat_config_sha=$(compat_kernel_field "$1" "$2" config_sha)
+ if test -n "$_compat_config_sha"; then
+  test -r /proc/config.gz || return 1
+  compat_check_sha "$_compat_config_sha" /proc/config.gz || return 1
+ fi
+ return 0
+}
+
 compat_firmware_ok() {
  ( . "$1/firmware.conf"; compat_check_any "${amss20_sha:-}" "$2" )
 }
