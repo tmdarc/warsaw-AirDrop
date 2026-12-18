@@ -1086,6 +1086,12 @@ enum TapInject {
     InboundTap(Vec<u8>),
 }
 
+#[derive(Clone, Copy)]
+enum PromptMode {
+    Outbound,
+    Inbound,
+}
+
 /// Persistent `NETLINK_ROUTE` socket driven off the async loop by [`NeighWorker`].
 struct RtnlNeigh {
     fd: OwnedFd,
@@ -1446,24 +1452,41 @@ impl Tap {
         if let Some(prev) = self.discovery_tasks.remove(&mac) {
             prev.abort();
         }
-        let _ = self.inject_tx.send(TapInject::Outbound(
-            crate::ndp::build_airdrop_mdns_ptr_query(self.own, true),
-        ));
         let tx = self.inject_tx.clone();
         let own = self.own;
         let handle = tokio::spawn(async move {
+            // An AWDL peer can come up before MiShare registers its mDNS
+            // browser/advertiser on xos0 (the AirDrop page needs a few
+            // seconds after XOS_READY). The original one-shot burst at
+            // peer_up was therefore often sent into the void, leaving
+            // discovery to MiShare's slow periodic queries until the user
+            // left and reopened the AirDrop page. Keep prompting while the
+            // peer is up so discovery completes as soon as MiShare listens.
+            let prompt = |mode: PromptMode| match mode {
+                PromptMode::Outbound => {
+                    let _ = tx.send(TapInject::Outbound(
+                        crate::ndp::build_airdrop_mdns_ptr_query(own, true),
+                    ));
+                }
+                PromptMode::Inbound => {
+                    let _ = tx.send(TapInject::InboundTap(
+                        crate::ndp::build_airdrop_mdns_ptr_query(mac, false).to_ethernet(),
+                    ));
+                }
+            };
+            prompt(PromptMode::Outbound);
             tokio::time::sleep(Duration::from_millis(50)).await;
-            let _ = tx.send(TapInject::InboundTap(
-                crate::ndp::build_airdrop_mdns_ptr_query(mac, false).to_ethernet(),
-            ));
-            tokio::time::sleep(Duration::from_millis(200)).await;
-            let _ = tx.send(TapInject::Outbound(
-                crate::ndp::build_airdrop_mdns_ptr_query(own, true),
-            ));
-            tokio::time::sleep(Duration::from_millis(650)).await;
-            let _ = tx.send(TapInject::InboundTap(
-                crate::ndp::build_airdrop_mdns_ptr_query(mac, false).to_ethernet(),
-            ));
+            prompt(PromptMode::Inbound);
+            tokio::time::sleep(Duration::from_millis(150)).await;
+            prompt(PromptMode::Outbound);
+            tokio::time::sleep(Duration::from_millis(450)).await;
+            prompt(PromptMode::Inbound);
+            loop {
+                tokio::time::sleep(Duration::from_millis(1500)).await;
+                prompt(PromptMode::Outbound);
+                tokio::time::sleep(Duration::from_millis(150)).await;
+                prompt(PromptMode::Inbound);
+            }
         });
         self.discovery_tasks.insert(mac, handle);
     }

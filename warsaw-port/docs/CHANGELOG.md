@@ -1,5 +1,30 @@
 # 变更记录
 
+## v0.4.16-warsaw1（2026-12-18）
+
+修复 AirDrop 发现偶发长时间无结果：mDNS 发现加速触发改为对端在线期间周期重试。
+
+### 根因
+
+- `houji-runner/src/android.rs` 的 `start_peer_discovery()` 原本只在 `peer_up` / `peer_up_caps`
+  时做一次固定节奏触发（0/50/200/650ms 四次出站 QU 查询 + 入站注入查询）；
+- 对端已在线时 `peer_up` 几乎与 AirDrop 页面同时发生，而小米互传的 NsdAdvertiser/Browser
+  要等 `XOS_READY` 之后几秒才在 `xos0` 注册，导致这几次触发全部丢失，只能等 MiShare
+  自己的周期查询，表现为手机/对端偶尔很久互相发现不了，退出重进 AirDrop 又恢复正常。
+
+### 修复
+
+- 保留原有初始 0/50/200/650ms 节奏；任务在对端在线期间继续存活，每 1.5s 再发一次出站
+  `_airdrop._tcp` QU 查询，150ms 后注入一次入站查询，直到 `peer_down` 或会话结束；
+- 重新编译 `owly-xosd`（`llvm-strip --strip-all`），同步更新 `payload/installation.sha256`；
+- `module.prop` 升到 `0.4.16-warsaw1`（versionCode 30）。
+
+### 验证
+
+- 实机安装并重启：新 `owly-xosd` 生效（`/data/adb/warsaw-xos/owly-xosd` 1,184,112 字节），
+  看门狗确认启动，打开 AirDrop 进入 `XOS_READY` 并发现 Mac peer，退出后 `IDLE_READY` 且
+  Wi-Fi 恢复连接。
+
 ## v0.4.15-warsaw1（2026-12-18）
 
 自动获取三星 S24U 固件 + 开机看门狗（保证至少能开机）。

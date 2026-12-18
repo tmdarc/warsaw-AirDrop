@@ -3,9 +3,10 @@
 REDMI K90 Ultra（`warsaw` / M332BF）的原生小米互传 AirDrop 后端移植，基于
 [RyanChanUnknown/annibale-AirDrop](https://github.com/RyanChanUnknown/annibale-AirDrop)。
 
-当前版本：**模块 v0.4.15-warsaw1**（KernelSU 模块，公开包不含固件，安装时/开机后自动从三星官方 FUS 获取），兼容 APK
+当前版本：**模块 v0.4.16-warsaw1**（KernelSU 模块，公开包不含固件，安装时/开机后自动从三星官方 FUS 获取），兼容 APK
 `org.annibale.xoscompat` **0.4.8**（应用名 `K90 Ultra`）。
 
+> **v0.4.16**：修复 AirDrop 发现偶尔长时间无结果：`owly-xosd` 的 mDNS 发现加速触发改为对端在线期间周期重试（原实现只在 `peer_up` 时触发一次，MiShare 的 mDNS 尚未就绪时会丢失）；
 > **v0.4.15**：固件自动获取（`payload/fwfetch` 原生工具 + `fetch-firmware.sh`，安装/开机后台/WebUI 一键从三星官方 FUS 下载约 5 MB 并校验，无需手动分发）+ **开机看门狗**（异常重启自动进入安全模式仅保留原厂 Wi-Fi，连续异常自动禁用模块，保证能开机）；
 > **v0.4.14**：合并共存 Hook 到 `K90 Ultra`（不再安装第二个 APK）；卸载脚本清理全部残留并保留
 > `/sdcard/Download` 固件。
@@ -63,7 +64,7 @@ MIShare   5.5.1_20261126_2148 / 5.5.0_20261029_1004
 1. 退出 AirDrop 页面；若开启过共存开关请先关闭，确认状态为 `STOCK_RESTORED`；
 2. （可选）如已有 `s24u-amss20.bin` 可放到 `/sdcard/Download/`，否则模块会自动从三星官方获取；
 3. KernelSU / SukiSU 管理器刷入 Release 中的
-   `warsaw-AirDrop-KernelSU-v0.4.15-warsaw1.zip`；
+   `warsaw-AirDrop-KernelSU-v0.4.16-warsaw1.zip`；
 4. **重启手机**；
 5. 在 Vector / LSPosed 中启用 **`org.annibale.xoscompat`**（K90 Ultra），作用域只勾选“小米互传”
    （共存 Hook 已合并进该应用，无需第二个模块；旧版独立的 `org.annibale.xoscoexist` 会在升级时自动卸载）；
