@@ -24,8 +24,6 @@ if test "$apk_rc" != 0 || ! printf '%s\n' "$apk_result" | grep -q '^Success$'; t
  ui_print "$apk_result"
  abort "! APK install failed; incompatible old signatures are not force-removed."
 fi
-cmd appops set org.annibale.xoscompat android:write_settings allow >/dev/null 2>&1 || true
-cmd statusbar remove-tile org.annibale.xoscompat/.AirDropTile >/dev/null 2>&1 || true
 ui_print "- Reboot, then activate K90 AirDrop in LSPosed (MIShare scope only)."
 ui_print "- No separate app root authorization is required."
 # The Wi-Fi coexist hook is now merged into K90 Ultra (org.annibale.xoscompat).

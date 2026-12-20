@@ -1,5 +1,28 @@
 # 变更记录
 
+## v0.4.18-warsaw1（2026-12-19）
+
+回退 v0.4.17 的“AirDrop 跟随小米互传 10 分钟开关”，恢复 app 私有磁贴方案。
+
+### 根因
+
+- v0.4.17 的 `ReceiveWindow` 直接调用 `MiShareService.onStartCommand(...)`（`startId=0`，且在
+  `onCreate` afterHook 中重入触发），并把 `receiving` 状态挂在短命的 `MiShareService` 实例上、
+  `attach/detach` 时清零；实测点击小米互传磁贴后出现启动失败、Wi-Fi 反复断开/恢复。
+
+### 变更
+
+- 兼容 APK `org.annibale.xoscompat` 升到 `0.4.10`（versionCode 14）：
+  - 删除 `ReceiveWindow.java`，`Hook.java` 不再加载；不再监听 `mishare_switch_status`，不再发送
+    `AIRDROP_FORCE_START_RECEIVE` / `AIRDROP_FORCE_STOP_RECEIVE`；
+  - 恢复私有磁贴 `AirDropTile`（“接收 Apple 文件” → `ControlActivity` → 原生接收页），
+    `AndroidManifest.xml` 重新声明 `QS_TILE` service，移除 `WRITE_SETTINGS` 权限；
+  - `HOOK_ACTIVE version=0.4.10`。
+- `bootstrap.sh` 恢复开机 `cmd statusbar add-tile org.annibale.xoscompat/.AirDropTile`；
+  `customize.sh` 不再 `remove-tile`、不再授予 `android:write_settings` appop。
+- 保留 v0.4.17 的共存模式热点回退修复（`supervisor.sh` / `radio.sh`）。
+- `module.prop` 升到 `0.4.18-warsaw1`（versionCode 32）。
+
 ## v0.4.17-warsaw1（2026-12-18）
 
 兼容 APK 0.4.9：AirDrop 接收跟随小米互传“所有人（10 分钟）”开关；共存模式支持热点；移除 app 私有磁贴。

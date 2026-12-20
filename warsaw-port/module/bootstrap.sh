@@ -54,7 +54,7 @@ if test -f "$root/state/safe-boot" && test "$(cat "$root/state/safe-boot" 2>/dev
 fi
 manifest=$(sha256sum "$moddir/files.sha256" | awk '{print $1}')
 printf '%s:%s\n' "$boot_id" "$manifest" > "$root/state/boot-approved"
-cmd appops set org.annibale.xoscompat android:write_settings allow >/dev/null 2>&1 || true
+cmd statusbar add-tile org.annibale.xoscompat/.AirDropTile 2>&1 | cat
 start_rc=0
 sh "$moddir/backend-action.sh" start 6>&- || start_rc=$?
 # Stability confirmation for the boot watchdog (post-fs-data.sh): once the

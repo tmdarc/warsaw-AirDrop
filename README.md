@@ -3,10 +3,11 @@
 REDMI K90 Ultra（`warsaw` / M332BF）的原生小米互传 AirDrop 后端移植，基于
 [RyanChanUnknown/annibale-AirDrop](https://github.com/RyanChanUnknown/annibale-AirDrop)。
 
-当前版本：**模块 v0.4.17-warsaw1**（KernelSU 模块，公开包不含固件，安装时/开机后自动从三星官方 FUS 获取），兼容 APK
-`org.annibale.xoscompat` **0.4.9**（应用名 `K90 Ultra`）。
+当前版本：**模块 v0.4.18-warsaw1**（KernelSU 模块，公开包不含固件，安装时/开机后自动从三星官方 FUS 获取），兼容 APK
+`org.annibale.xoscompat` **0.4.10**（应用名 `K90 Ultra`）。
 
-> **v0.4.17**：AirDrop 接收改为跟随小米互传“所有人（10 分钟）”开关（官方小米互传磁贴/设置即可触发，10 分钟或手动关闭后自动停止并恢复 Wi-Fi）；移除 app 私有磁贴；共存模式遇到热点自动回退原厂驱动，热点关闭后自动恢复共存。
+> **v0.4.18**：回退 v0.4.17 的“AirDrop 跟随小米互传开关（`ReceiveWindow`）”，恢复 app 私有磁贴“接收 Apple 文件”（点击走 `ControlActivity` 打开原生接收页）。
+> **v0.4.17**：共存模式遇到热点自动回退原厂驱动，热点关闭后自动恢复共存（保留）。
 > **v0.4.16**：修复 AirDrop 发现偶尔长时间无结果：`owly-xosd` 的 mDNS 发现加速触发改为对端在线期间周期重试（原实现只在 `peer_up` 时触发一次，MiShare 的 mDNS 尚未就绪时会丢失）；
 > **v0.4.15**：固件自动获取（`payload/fwfetch` 原生工具 + `fetch-firmware.sh`，安装/开机后台/WebUI 一键从三星官方 FUS 下载约 5 MB 并校验，无需手动分发）+ **开机看门狗**（异常重启自动进入安全模式仅保留原厂 Wi-Fi，连续异常自动禁用模块，保证能开机）；
 > **v0.4.14**：合并共存 Hook 到 `K90 Ultra`（不再安装第二个 APK）；卸载脚本清理全部残留并保留
@@ -65,11 +66,11 @@ MIShare   5.5.1_20261126_2148 / 5.5.0_20261029_1004
 1. 退出 AirDrop 页面；若开启过共存开关请先关闭，确认状态为 `STOCK_RESTORED`；
 2. （可选）如已有 `s24u-amss20.bin` 可放到 `/sdcard/Download/`，否则模块会自动从三星官方获取；
 3. KernelSU / SukiSU 管理器刷入 Release 中的
-   `warsaw-AirDrop-KernelSU-v0.4.17-warsaw1.zip`；
+   `warsaw-AirDrop-KernelSU-v0.4.18-warsaw1.zip`；
 4. **重启手机**；
 5. 在 Vector / LSPosed 中启用 **`org.annibale.xoscompat`**（K90 Ultra），作用域只勾选“小米互传”
    （共存 Hook 已合并进该应用，无需第二个模块；旧版独立的 `org.annibale.xoscoexist` 会在升级时自动卸载）；
-6. 接收文件：在控制中心点击小米互传磁贴（或在设置中设为“所有人（10 分钟）”），AirDrop 自动开启并在 10 分钟后自动关闭；桌面「K90 Ultra」图标仍可手动打开接收页。
+6. 接收文件：在控制中心点击「接收 Apple 文件」磁贴（或桌面「K90 Ultra」图标）打开 AirDrop 接收页，等待发现即可；退出接收页后自动停止并恢复 Wi-Fi。
 
 `INSTALL_REJECTED:` 表示设备或 root 环境不满足，会中止安装；`WARN:` 不阻止安装，但会进入有限模式。
 

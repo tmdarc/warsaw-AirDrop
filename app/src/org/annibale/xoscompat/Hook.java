@@ -31,10 +31,9 @@ public final class Hook implements IXposedHookLoadPackage {
             return;
         }
 
-        Log.i(TAG, "HOOK_ACTIVE version=0.4.9");
+        Log.i(TAG, "HOOK_ACTIVE version=0.4.10");
         ReceiveShortcut.install();
         MdnsCompat.install();
-        ReceiveWindow.install(loaded.classLoader);
         keepTrampolineEnabled();
         getProperty = Class.forName("android.os.SystemProperties")
                 .getDeclaredMethod("get", String.class, String.class);
