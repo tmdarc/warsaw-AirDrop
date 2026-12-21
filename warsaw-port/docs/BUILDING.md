@@ -23,7 +23,7 @@ $A/src/wlan-k90port/          warsaw WLAN 源码（已合补丁）
 $A/src/dataipa/               IPA 头文件
 $A/src/micode-include/        MiCode 头文件
 $A/annibale-AirDrop/          上游源码与预编译
-$A/houji-airdrop/             外部头文件参考
+$A/annibale-AirDrop/driver/houji-support/include/external/  外部头文件（hwid.h）
 ```
 
 ## 2. 取设备配置
@@ -99,7 +99,7 @@ make -C $A/src/ack O=$A/build-btf \
   KCFLAGS="-gline-tables-only -D__ANDROID_COMMON_KERNEL__ -DCONFIG_NL80211_TESTMODE=1 \
   -DCONFIG_IPA3_MODULE=1 -DCONFIG_ARM_SMMU_MODULE=1 -DCONFIG_QCOM_IOMMU_UTIL_MODULE=1 \
   -DCFG80211_MLO_KEY_OPERATION_SUPPORT=1 -DCFG80211_LINK_STA_PARAMS_PRESENT=1 \
-  -I$A/src/micode-include -I$A/houji-airdrop/driver/include/external \
+  -I$A/src/micode-include -I$A/annibale-AirDrop/driver/houji-support/include/external \
   -Wno-format -fstrict-flex-arrays=0"
 ```
 
